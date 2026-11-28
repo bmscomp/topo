@@ -65,7 +65,9 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
 - **Interactions** (edges): `routes` (Ingress to Service), `selects` (Service to workload),
   `mounts` (workload to ConfigMap, Secret or PVC), `scales` (HPA to workload), `allows`
   (NetworkPolicy), and `calls` (workload to Service), inferred from Service names found in
-  container env values and args. A Service without a selector, or of type ExternalName, becomes an
+  container env values and args. An env value that is only a Service name counts as a call only
+  when the variable's name contains `HOST`, `ADDR`, `URL`, `URI`, `ENDPOINT`, `SERVER`, `BROKER`
+  or `BOOTSTRAP` (`DB_HOST=postgres` is a call, `POSTGRES_DB=kates` is not). A Service without a selector, or of type ExternalName, becomes an
   `external` component.
 - **Roles:** `database`, `cache`, `queue` and `frontend` come from the main container image
   matching `rolePatterns` (`frontend` only for exposed workloads); otherwise a workload is an

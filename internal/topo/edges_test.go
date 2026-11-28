@@ -120,6 +120,35 @@ func TestEdgesNoSelfCalls(t *testing.T) {
 	}
 }
 
+func TestEdgesBareNameEnv(t *testing.T) {
+	for _, tc := range []struct {
+		env, value, to string
+		want           bool
+	}{
+		{"POSTGRES_DB", "kates", "kates", false}, // a setting that happens to equal a Service name
+		{"POSTGRES_USER", "kates", "kates", false},
+		{"APP_NAME", "api", "api", false},
+		{"DB_HOST", "postgres", "postgres", true},
+		{"KAFKA_BOOTSTRAP", "kafka", "kafka", true},
+		{"X", "api:8080", "api", true}, // a port makes it a host whatever the env name
+	} {
+		r := testutil.LoadResources(t, "../../testdata/shop.yaml")
+		for _, n := range []string{"kates", "kafka"} {
+			r.Services = append(r.Services, corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: n, Namespace: "shop"}})
+		}
+		for i := range r.Deployments {
+			if r.Deployments[i].Name == "worker" {
+				ct := &r.Deployments[i].Spec.Template.Spec.Containers[0]
+				ct.Env = append(ct.Env, corev1.EnvVar{Name: tc.env, Value: tc.value})
+			}
+		}
+		edge := "Deployment/shop/worker→Service/shop/" + tc.to + " calls inferred"
+		if got := slices.Contains(edgeStrings(shopEdges(t, r, config.Default())), edge); got != tc.want {
+			t.Errorf("%s=%s: edge %s present = %v, want %v", tc.env, tc.value, edge, got, tc.want)
+		}
+	}
+}
+
 func TestEdgesNetworkPolicyAllows(t *testing.T) {
 	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
 	name := func(n string) *metav1.LabelSelector {

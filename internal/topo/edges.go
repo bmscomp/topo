@@ -79,14 +79,17 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 		if !cfg.InferCalls {
 			continue
 		}
-		var texts []string
+		var texts [][2]string // {env name, text}; the name is empty for an arg (env names are required)
 		for _, ct := range slices.Concat(w.template.Spec.InitContainers, w.template.Spec.Containers) {
-			texts = append(texts, ct.Args...)
+			for _, a := range ct.Args {
+				texts = append(texts, [2]string{"", a})
+			}
 			for _, e := range ct.Env {
-				texts = append(texts, e.Value)
+				texts = append(texts, [2]string{e.Name, e.Value})
 			}
 		}
-		for _, t := range texts {
+		for _, nt := range texts {
+			env, t := nt[0], nt[1]
 			// a match is a whole host token name[.ns...]: look its Service up instead of trying every Service
 			for _, tok := range strings.FieldsFunc(t, func(c rune) bool { return !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.') }) {
 				name, rest, _ := strings.Cut(tok, ".")
@@ -94,7 +97,9 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 				for _, k := range []string{w.Namespace + "/" + name, ns + "/" + name} {
 					s, ok := svcs[k]
 					// a workload naming its own Service (OTEL_SERVICE_NAME=api) is not a call
-					if ok && !w.selects(s.Namespace, s.Spec.Selector) && refersTo(t, w.Namespace, s.Name, s.Namespace) {
+					// an env value that is only the name is a call in DB_HOST=postgres, a setting in POSTGRES_DB=kates
+					bare := env != "" && strings.TrimSpace(t) == s.Name && !hostEnv.MatchString(strings.ToUpper(env))
+					if ok && !bare && !w.selects(s.Namespace, s.Spec.Selector) && refersTo(t, w.Namespace, s.Name, s.Namespace) {
 						add(w.key(), "Service/"+k, model.EdgeCalls)
 					}
 				}
@@ -139,6 +144,10 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 	})
 	return slices.Compact(out)
 }
+
+// hostEnv matches env var names whose value is a host, so a value that is only a Service name is a call.
+// shortcut: substring match, so SECURITY_* passes via URI; match whole _-separated words if that misfires.
+var hostEnv = regexp.MustCompile(`HOST|ADDR|URL|URI|ENDPOINT|SERVER|BROKER|BOOTSTRAP`)
 
 // refersTo reports whether text names Service name in namespace ns as a whole host token
 // (name, name.ns, name.ns.svc[.cluster.local], after start, //, @, =, a comma, a quote or
