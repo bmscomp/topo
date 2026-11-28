@@ -45,6 +45,14 @@ func TestLoadOverridesOnlyGivenFields(t *testing.T) {
 	}
 }
 
+func TestLoadInvalidRolePattern(t *testing.T) {
+	path := writeFile(t, "rolePatterns:\n  database: [\"(\"]\n")
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), path) {
+		t.Fatalf("err = %v, want error mentioning %s", err, path)
+	}
+}
+
 func TestLoadInvalidYAML(t *testing.T) {
 	path := writeFile(t, "output: [unclosed\n")
 	_, err := Load(path)

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"sigs.k8s.io/yaml"
 
@@ -71,6 +72,13 @@ func Load(path string) (Config, error) {
 	// Unmarshalling over the defaults keeps every field the file does not set.
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	for role, ps := range cfg.RolePatterns {
+		for _, p := range ps {
+			if _, err := regexp.Compile(p); err != nil {
+				return Config{}, fmt.Errorf("config %s: rolePatterns.%s: %w", path, role, err)
+			}
+		}
 	}
 	return cfg, nil
 }

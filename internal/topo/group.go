@@ -206,6 +206,9 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 			name = appName(s.ObjectMeta, cfg.GroupBy)
 		}
 		c := model.Component{Kind: "Service", Name: s.Name, Namespace: s.Namespace}
+		if t := s.Spec.Type; t == corev1.ServiceTypeLoadBalancer || t == corev1.ServiceTypeNodePort {
+			c.Exposure = string(t) // ClassifyRoles carries it to the selected workloads
+		}
 		for _, p := range s.Spec.Ports {
 			c.Ports = append(c.Ports, p.Port)
 		}
