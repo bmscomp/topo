@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -85,6 +86,36 @@ func TestEdgesInferOff(t *testing.T) {
 	for _, e := range edges {
 		if e.Type == model.EdgeCalls {
 			t.Errorf("calls edge with InferCalls=false: %+v", e)
+		}
+	}
+}
+
+func TestEdgesNoSelfCalls(t *testing.T) {
+	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
+	for i := range r.Deployments {
+		ct := &r.Deployments[i].Spec.Template.Spec.Containers[0]
+		switch r.Deployments[i].Name {
+		case "api":
+			ct.Env = append(ct.Env, corev1.EnvVar{Name: "OTEL_SERVICE_NAME", Value: "api"})
+		case "redis":
+			ct.Args = append(ct.Args, "/usr/local/etc/redis/redis.conf")
+		}
+	}
+	for i := range r.StatefulSets {
+		if r.StatefulSets[i].Name == "postgres" {
+			ct := &r.StatefulSets[i].Spec.Template.Spec.Containers[0]
+			ct.Env = append(ct.Env, corev1.EnvVar{Name: "POSTGRES_USER", Value: "postgres"})
+		}
+	}
+	for _, s := range edgeStrings(shopEdges(t, r, config.Default())) {
+		for _, self := range []string{
+			"Deployment/shop/api→Service/shop/api calls inferred",
+			"StatefulSet/shop/postgres→Service/shop/postgres calls inferred",
+			"Deployment/shop/redis→Service/shop/redis calls inferred",
+		} {
+			if s == self {
+				t.Errorf("self-call edge %s", s)
+			}
 		}
 	}
 }

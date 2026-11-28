@@ -67,6 +67,9 @@ func Edges(app *model.App, r collect.Resources, cfg config.Config) []model.Edge 
 			}
 		}
 		for _, s := range r.Services {
+			if w.selects(s.Namespace, s.Spec.Selector) {
+				continue // a workload naming its own Service (OTEL_SERVICE_NAME=api) is not a call
+			}
 			if slices.ContainsFunc(texts, func(t string) bool { return refersTo(t, w.Namespace, s.Name, s.Namespace) }) {
 				add(w.key(), "Service/"+s.Namespace+"/"+s.Name, model.EdgeCalls)
 			}
