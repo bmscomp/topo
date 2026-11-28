@@ -30,7 +30,12 @@ func ClassifyRoles(app *model.App, cfg config.Config) {
 	}
 	// shortcut: assumes the first container is the main one, upgrade when kubectl.kubernetes.io/default-container matters
 	matches := func(c model.Component, role model.Role) bool {
-		return len(c.Images) > 0 && slices.ContainsFunc(res[role], func(re *regexp.Regexp) bool { return re.MatchString(c.Images[0]) })
+		if len(c.Images) == 0 {
+			return false
+		}
+		img := model.NormalizeImage(c.Images[0])
+		repo := img.Registry + "/" + img.Repo // not the tag: connect:3.6-kafka-4.3 is not Kafka
+		return slices.ContainsFunc(res[role], func(re *regexp.Regexp) bool { return re.MatchString(repo) })
 	}
 
 	selectedBy := map[string][]string{} // workload key → Services selecting it

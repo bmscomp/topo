@@ -131,7 +131,9 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 				for _, src := range podsIn(np.Namespace, peer.PodSelector) {
 					if in(src) {
 						for _, dst := range dsts {
-							add(src, dst, model.EdgeAllows)
+							if src != dst { // pods reaching their own peers is not an interaction
+								add(src, dst, model.EdgeAllows)
+							}
 						}
 					}
 				}

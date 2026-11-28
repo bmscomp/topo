@@ -129,6 +129,16 @@ func TestBuildScalesLinearly(t *testing.T) {
 func TestBuildEdgesCrossNamespace(t *testing.T) {
 	r := tenants(2)
 	r.Deployments[0].Spec.Template.Spec.Containers[0].Env = []corev1.EnvVar{{Value: "http://db.tenant-1:5432"}}
+	// tenants' own policies only allow each workload to itself, which draws no edge; db accepting api does
+	app := func(n string) metav1.LabelSelector {
+		return metav1.LabelSelector{MatchLabels: map[string]string{"app": n}}
+	}
+	api := app("api")
+	r.NetworkPolicies = append(r.NetworkPolicies, networkingv1.NetworkPolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "db-from-api", Namespace: "tenant-0"},
+		Spec: networkingv1.NetworkPolicySpec{PodSelector: app("db"),
+			Ingress: []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{PodSelector: &api}}}}},
+	})
 	var got []string
 	for _, a := range Build(r, config.Default()).Apps {
 		if a.Namespace == "tenant-0" && a.Name == "api" {
@@ -136,7 +146,7 @@ func TestBuildEdgesCrossNamespace(t *testing.T) {
 		}
 	}
 	want := []string{
-		"Deployment/tenant-0/api→Deployment/tenant-0/api allows",
+		"Deployment/tenant-0/api→Deployment/tenant-0/db allows",
 		"Deployment/tenant-0/api→Service/tenant-1/db calls inferred",
 		"Service/tenant-0/api→Deployment/tenant-0/api selects",
 	}

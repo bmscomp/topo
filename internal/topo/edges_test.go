@@ -208,3 +208,21 @@ func TestRefersTo(t *testing.T) {
 		}
 	}
 }
+
+// A policy letting a set of pods reach each other must not draw an edge from a workload to itself.
+func TestEdgesNetworkPolicyNoSelfAllows(t *testing.T) {
+	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
+	sel := &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": "api"}}
+	r.NetworkPolicies = []networkingv1.NetworkPolicy{{
+		ObjectMeta: metav1.ObjectMeta{Name: "api-peers", Namespace: "shop"},
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: *sel,
+			Ingress:     []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{PodSelector: sel}}}},
+		},
+	}}
+	for _, s := range edgeStrings(shopEdges(t, r, config.Default())) {
+		if strings.HasSuffix(s, " allows") {
+			t.Errorf("unexpected allows edge %s", s)
+		}
+	}
+}

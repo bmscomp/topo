@@ -69,7 +69,7 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
   when the variable's name contains `HOST`, `ADDR`, `URL`, `URI`, `ENDPOINT`, `SERVER`, `BROKER`
   or `BOOTSTRAP` (`DB_HOST=postgres` is a call, `POSTGRES_DB=kates` is not). A Service without a selector, or of type ExternalName, becomes an
   `external` component.
-- **Roles:** `database`, `cache`, `queue` and `frontend` come from the main container image
+- **Roles:** `database`, `cache`, `queue` and `frontend` come from the main container image's repository (not its tag)
   matching `rolePatterns` (`frontend` only for exposed workloads); otherwise a workload is an
   `entrypoint` (exposed by an Ingress, LoadBalancer or NodePort), `job`, `worker` (no Service
   selects it) or `backend`. ConfigMaps and Secrets are `config`, PVCs `storage`.

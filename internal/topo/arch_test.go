@@ -229,3 +229,33 @@ spec: {type: ExternalName, externalName: db.example.com}`)
 		t.Errorf("ext role = %q, want external", got)
 	}
 }
+
+// Kafka Connect images carry the Kafka version in their tag; only the repository says what runs.
+func TestRolesIgnoreImageTag(t *testing.T) {
+	cs := buildYAML(t, `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: connect, namespace: p}
+spec:
+  selector: {matchLabels: {app: connect}}
+  template:
+    metadata: {labels: {app: connect}}
+    spec:
+      containers: [{name: connect, image: ghcr.io/acme/connect:3.6.2-kafka-4.3.1}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: kafka, namespace: p}
+spec:
+  selector: {matchLabels: {app: kafka}}
+  template:
+    metadata: {labels: {app: kafka}}
+    spec:
+      containers: [{name: kafka, image: quay.io/strimzi/kafka:1.2.0-kafka-4.3.1}]`)
+	if r := cs["Deployment/p/connect"].Role; r != model.RoleWorker {
+		t.Errorf("connect role = %q, want worker (tag must not match)", r)
+	}
+	if r := cs["StatefulSet/p/kafka"].Role; r != model.RoleQueue {
+		t.Errorf("kafka role = %q, want queue", r)
+	}
+}
