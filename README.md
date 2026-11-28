@@ -1,15 +1,17 @@
-# kubectl-topo
+# topo
+
+**See the architecture of every app on a Kubernetes cluster, and whether another cluster runs the same one.**
 
 [![Release](https://img.shields.io/github/v/release/bmscomp/topo)](https://github.com/bmscomp/topo/releases)
 [![Go](https://img.shields.io/github/go-mod/go-version/bmscomp/topo)](go.mod)
 [![License](https://img.shields.io/github/license/bmscomp/topo)](LICENSE)
 
-A kubectl plugin that shows what runs on a cluster as applications, not as a list of resources,
-and tells you whether two clusters run the same architecture.
+topo is a kubectl plugin, run as `kubectl topo`, that shows what runs on a cluster as
+applications, not as a list of resources.
 
 `kubectl get` lists Deployments, Services and ConfigMaps by kind and name. Nothing in that list
 says which of them form one application, which component talks to which, or whether staging still
-looks like prod. kubectl-topo reads the cluster and answers those three questions
+looks like prod. topo reads the cluster and answers those three questions
 ([more on the problem](docs/overview.md#the-problem)).
 
 - **Apps, not resources.** Workloads and the Services, Ingresses, HPAs, ConfigMaps, Secrets
@@ -307,7 +309,7 @@ compare:
 
 ## RBAC
 
-kubectl-topo needs `get` and `list` on exactly these kinds, and nothing on Secrets:
+topo needs `get` and `list` on exactly these kinds, and nothing on Secrets:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
