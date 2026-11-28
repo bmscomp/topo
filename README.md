@@ -6,6 +6,10 @@ all of them. It also compares two clusters and tells you whether they are iso, l
 
 It is read-only. It only lists resources and never reads Secrets.
 
+- [Install](#install) · [Quick start](#quick-start) · [Example output](#example-output) ·
+  [Commands](#commands) · [Compare](#compare) · [Configuration](#configuration) · [RBAC](#rbac) ·
+  [Testing](#testing) · [Development](#development)
+
 ## Install
 
 With [krew](https://krew.sigs.k8s.io/), from the manifest in this repository:
@@ -22,13 +26,93 @@ go install github.com/bmscomp/topo/cmd/kubectl-topo@latest
 make build && mv kubectl-topo /usr/local/bin/
 ```
 
-kubectl finds the plugin by its `kubectl-` prefix, so `kubectl topo --help` then works.
+Or download the archive for your OS and architecture from the
+[releases](https://github.com/bmscomp/topo/releases) (`kubectl-topo_<os>_<arch>.tar.gz`, for
+darwin, linux and windows on amd64 and arm64) and put the `kubectl-topo` binary on your `PATH`.
+
+kubectl finds the plugin by its `kubectl-` prefix, so `kubectl topo --help` then works, and
+`kubectl topo --version` prints the installed version.
+
+## Quick start
+
+Try it on a throwaway [kind](https://kind.sigs.k8s.io/) cluster with the sample `shop` app from
+this repository (a frontend, an API, a worker, Postgres, Redis and RabbitMQ):
+
+```sh
+kind create cluster --name topo-demo
+kubectl apply -f testdata/shop.yaml
+kubectl topo cluster
+kubectl topo apps
+kubectl topo app shop -n shop
+kind delete cluster --name topo-demo
+```
+
+## Example output
+
+`kubectl topo app shop -n shop` (abridged):
+
+```
+APP:       shop/shop
+PATTERN:   event-driven
+
+KIND                      NAME         ROLE       IMAGES                          REPLICAS   EXPOSURE
+CronJob                   report       job        ghcr.io/acme/report:2.1         -          -
+Deployment                api          backend    ghcr.io/acme/api:2.1            2          -
+Deployment                frontend     frontend   docker.io/library/nginx:1.27    2          ingress
+Deployment                redis        cache      docker.io/library/redis:7       1          -
+Deployment                worker       worker     ghcr.io/acme/worker:2.1         3          -
+Ingress                   web          -          -                               -          -
+Service                   payments     external   -                               -          -
+StatefulSet               postgres     database   docker.io/library/postgres:16   1          -
+StatefulSet               rabbitmq     queue      docker.io/library/rabbitmq:3    1          -
+...
+
+INTERACTIONS
+FROM                          →   TO                           TYPE
+Deployment/api                →   Service/payments             calls (inferred)
+Deployment/api                →   Service/postgres             calls (inferred)
+Deployment/worker             →   Service/rabbitmq             calls (inferred)
+HorizontalPodAutoscaler/api   →   Deployment/api               scales
+Ingress/web                   →   Service/frontend             routes
+Service/frontend              →   Deployment/frontend          selects
+StatefulSet/postgres          →   PersistentVolumeClaim/data   mounts
+...
+```
+
+The same app with `-o mermaid`, which GitHub and most Markdown viewers draw (trimmed to the
+long-running workloads and their main edges, without the image lines):
+
+```mermaid
+graph LR
+  ing["Ingress/web"] -->|routes| fsvc["Service/frontend"]
+  fsvc -->|selects| fe["Deployment/frontend<br/>(frontend)"]
+  api["Deployment/api<br/>(backend)"] -.->|calls| pg["Service/postgres"]
+  api -.->|calls| rd["Service/redis"]
+  api -.->|calls| pay["Service/payments<br/>(external)"]
+  pg -->|selects| pgs["StatefulSet/postgres<br/>(database)"]
+  rd -->|selects| rdd["Deployment/redis<br/>(cache)"]
+  wk["Deployment/worker<br/>(worker)"] -.->|calls| mq["Service/rabbitmq"]
+  mq -->|selects| mqs["StatefulSet/rabbitmq<br/>(queue)"]
+  hpa["HorizontalPodAutoscaler/api"] -->|scales| api
+```
+
+`kubectl topo compare prod staging`:
+
+```
+SCOPE       PATH                                               KIND           A                      B
+cluster     version                                            changed        v1.31.0                v1.32.0
+image       shop/shop/Deployment/api                           changed        ghcr.io/acme/api:2.1   ghcr.io/acme/api:2.2
+component   shop/shop/Deployment/redis                         missing_in_b   -                      -
+edge        shop/shop/Service/redis→Deployment/redis selects   missing_in_b   -                      -
+
+ISO: no
+```
 
 ## Commands
 
 ```
 kubectl topo cluster                         # nodes, namespaces, app count per namespace
-kubectl topo apps   [-n NS | -A]             # all apps: name, ns, pattern, #components, images
+kubectl topo apps   [-n NS | -A]             # all apps: ns, name, pattern, #components, entrypoints, images
 kubectl topo app NAME [-n NS]                # one app: components, images, edges, roles, pattern
 kubectl topo snapshot > prod.json            # full Snapshot as JSON, for offline compare
 kubectl topo compare A B                     # A/B = kube context name OR snapshot file path
@@ -67,10 +151,10 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
   (NetworkPolicy), and `calls` (workload to Service), inferred from Service names found in
   container env values and args. An env value that is only a Service name counts as a call only
   when the variable's name contains `HOST`, `ADDR`, `URL`, `URI`, `ENDPOINT`, `SERVER`, `BROKER`
-  or `BOOTSTRAP` (`DB_HOST=postgres` is a call, `POSTGRES_DB=kates` is not). A Service without a selector, or of type ExternalName, becomes an
-  `external` component.
-- **Roles:** `database`, `cache`, `queue` and `frontend` come from the main container image's repository (not its tag)
-  matching `rolePatterns` (`frontend` only for exposed workloads); otherwise a workload is an
+  or `BOOTSTRAP` (`DB_HOST=postgres` is a call, `POSTGRES_DB=kates` is not). A Service without a selector (an ExternalName Service, or one with manual
+  Endpoints) becomes an `external` component.
+- **Roles:** `database`, `cache`, `queue` and `frontend` come from the main container image's registry and repository
+  (`docker.io/library/postgres`, not its tag) matching `rolePatterns` (`frontend` only for exposed workloads); otherwise a workload is an
   `entrypoint` (exposed by an Ingress, LoadBalancer or NodePort), `job`, `worker` (no Service
   selects it) or `backend`. ConfigMaps and Secrets are `config`, PVCs `storage`.
 - **Pattern:** `monolith` (one workload), `event-driven` (a queue and a worker),
