@@ -53,17 +53,18 @@ func Default() Config {
 }
 
 // Load reads path (or the default location when path is "") over Default().
-// A missing file is not an error.
+// A missing file at the default location is not an error; a missing explicit path is.
 func Load(path string) (Config, error) {
 	cfg := Default()
-	if path == "" {
+	explicit := path != ""
+	if !explicit {
 		path = defaultPath()
 		if path == "" {
 			return cfg, nil
 		}
 	}
 	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if !explicit && errors.Is(err, fs.ErrNotExist) {
 		return cfg, nil
 	}
 	if err != nil {

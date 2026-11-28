@@ -23,8 +23,17 @@ func TestDefaultHasGroupBy(t *testing.T) {
 	}
 }
 
-func TestLoadMissingFileReturnsDefault(t *testing.T) {
-	cfg, err := Load("/nope.yaml")
+func TestLoadExplicitMissingFileIsError(t *testing.T) {
+	_, err := Load("/nope.yaml")
+	if err == nil || !strings.Contains(err.Error(), "/nope.yaml") {
+		t.Fatalf("err = %v, want error mentioning /nope.yaml", err)
+	}
+}
+
+func TestLoadSearchOrderMissingIsDefault(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	cfg, err := Load("")
 	if err != nil {
 		t.Fatal(err)
 	}

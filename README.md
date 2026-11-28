@@ -95,7 +95,8 @@ Exit codes, for CI: `0` iso, `1` not iso, `2` error.
 ## Configuration
 
 The config file is `--config PATH`, else `$XDG_CONFIG_HOME/kubectl-topo/config.yaml`, else
-`~/.config/kubectl-topo/config.yaml`. A missing file is not an error: the built-in defaults apply.
+`~/.config/kubectl-topo/config.yaml`. A missing file at a default location is not an error: the
+built-in defaults apply. A `--config PATH` that does not exist is an error (exit code `2`).
 A file only needs the keys it changes; lists replace the default list, and `rolePatterns` replaces
 only the roles it names.
 

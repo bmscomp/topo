@@ -18,7 +18,7 @@
 - Lists are paginated (`ListOptions.Limit = 500` + `Continue`).
 - A `403 Forbidden` on any kind/namespace is a warning on stderr, never a fatal error.
 - Exit codes for `compare`: `0` iso, `1` not iso, `2` error (CI friendly).
-- Config file: `--config` flag, else `$XDG_CONFIG_HOME/kubectl-topo/config.yaml`, else `~/.config/kubectl-topo/config.yaml`, else built-in defaults. Missing file is not an error.
+- Config file: `--config` flag, else `$XDG_CONFIG_HOME/kubectl-topo/config.yaml`, else `~/.config/kubectl-topo/config.yaml`, else built-in defaults. A missing file in the search order is not an error; a missing `--config` path is.
 
 ## Commands (user-facing surface)
 
@@ -97,7 +97,7 @@ internal/testutil/load.go       LoadResources(path) collect.Resources (test help
   ```
 - Defaults: `GroupBy = ["app.kubernetes.io/part-of","meta.helm.sh/release-name","app.kubernetes.io/instance","app.kubernetes.io/name","app"]`; `ExcludeNamespaces = ["kube-system","kube-public","kube-node-lease"]`; `RolePatterns`: database `postgres|mysql|mariadb|mongo|cassandra|cockroach`, cache `redis|memcached|valkey`, queue `kafka|rabbitmq|nats|pulsar|activemq`, frontend `nginx|httpd|envoy|traefik|haproxy` (only when exposed); `InferCalls = true`; `Output = "table"`.
 
-- [ ] **Step 1: Write failing tests** — `TestDefaultHasGroupBy` (`Default().GroupBy[0] == "app.kubernetes.io/part-of"`), `TestLoadMissingFileReturnsDefault` (`Load("/nope.yaml")` → `Default()`, nil err), `TestLoadOverridesOnlyGivenFields` (temp file with `output: json` → `Output=="json"` and `GroupBy` still default), `TestLoadInvalidYAML` (returns error mentioning the path).
+- [ ] **Step 1: Write failing tests** — `TestDefaultHasGroupBy` (`Default().GroupBy[0] == "app.kubernetes.io/part-of"`), `TestLoadExplicitMissingFileIsError` (`Load("/nope.yaml")` → error mentioning the path), `TestLoadSearchOrderMissingIsDefault` (`XDG_CONFIG_HOME` and `HOME` set to empty temp dirs → `Load("")` returns `Default()`, nil err), `TestLoadOverridesOnlyGivenFields` (temp file with `output: json` → `Output=="json"` and `GroupBy` still default), `TestLoadInvalidYAML` (returns error mentioning the path).
 - [ ] **Step 2: Run** `go test ./internal/config/...` → FAIL (undefined).
 - [ ] **Step 3: Implement** `model.go`, `config.go` (unmarshal file over a `Default()` copy with `sigs.k8s.io/yaml`), and a `main.go` that prints `kubectl-topo` version.
 - [ ] **Step 4: Run** `go test ./... && go build ./cmd/kubectl-topo` → PASS.

@@ -30,8 +30,8 @@ func run(t *testing.T, newClient func(string) (kubernetes.Interface, error), arg
 	t.Helper()
 	streams, _, out, _ := genericiooptions.NewTestIOStreams()
 	cmd := NewRoot(streams, newClient)
-	// a missing config file keeps the user's own config out of the tests
-	cmd.SetArgs(append(args, "--config", filepath.Join(t.TempDir(), "none.yaml")))
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // keeps the user's own config out of the tests
+	cmd.SetArgs(args)
 	err := cmd.Execute()
 	return out.String(), err
 }
@@ -74,6 +74,13 @@ func TestAppsCommandTable(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestExplicitMissingConfigIsError(t *testing.T) {
+	_, err := run(t, noClient(t), "--config", "/nonexistent.yaml", "apps")
+	if err == nil || !strings.Contains(err.Error(), "/nonexistent.yaml") {
+		t.Errorf("err = %v, want error mentioning /nonexistent.yaml", err)
 	}
 }
 
