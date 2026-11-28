@@ -15,13 +15,14 @@ test:
 integration:
 	go test -tags integration -count=1 -timeout 15m ./test/integration/
 
-# release writes dist/kubectl-topo_<os>_<arch>.tar.gz and prints the sha256 of each for .krew.yaml.
+# release writes dist/kubectl-topo_<os>_<arch>.tar.gz (the binary and LICENSE) and prints the sha256 of each for .krew.yaml.
 release:
 	rm -rf dist
 	for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; bin=kubectl-topo; [ $$os = windows ] && bin=kubectl-topo.exe; \
 		mkdir -p dist/$${os}_$${arch} && \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o dist/$${os}_$${arch}/$$bin ./cmd/kubectl-topo && \
-		COPYFILE_DISABLE=1 tar -czf dist/kubectl-topo_$${os}_$${arch}.tar.gz -C dist/$${os}_$${arch} $$bin || exit 1; \
+		cp LICENSE dist/$${os}_$${arch}/ && \
+		COPYFILE_DISABLE=1 tar -czf dist/kubectl-topo_$${os}_$${arch}.tar.gz -C dist/$${os}_$${arch} $$bin LICENSE || exit 1; \
 	done
 	cd dist && shasum -a 256 *.tar.gz

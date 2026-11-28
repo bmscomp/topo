@@ -14,7 +14,7 @@ It is read-only. It only lists resources and never reads Secrets.
 
 - [Install](#install) · [Quick start](#quick-start) · [Example output](#example-output) ·
   [Commands](#commands) · [Compare](#compare) · [Configuration](#configuration) · [RBAC](#rbac) ·
-  [Testing](#testing) · [Development](#development)
+  [Testing](#testing) · [Development](#development) · [License](#license)
 
 ## Install
 
@@ -342,3 +342,7 @@ Test the manifest locally with:
 ```sh
 kubectl krew install --manifest=.krew.yaml --archive=dist/kubectl-topo_darwin_arm64.tar.gz
 ```
+
+## License
+
+[Apache License 2.0](LICENSE).
