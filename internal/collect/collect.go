@@ -111,9 +111,12 @@ func ownedByCronJob(j batchv1.Job) bool {
 // OperatorOwned reports whether p's controller is an operator's custom resource (Strimzi's
 // StrimziPodSet, CloudNativePG's Cluster): the built-in owners already stand for their pods,
 // and a mirror pod's Node is not a workload.
+// Finished pods (Succeeded, Failed) are skipped: run-style operators keep them, and evicted pods would inflate replicas.
 // shortcut: bare pods (no controller) are skipped, list them too if one-off pods matter.
 // shortcut: a pod behind a ReplicaSet a CRD owns (Argo Rollouts) is skipped with it, follow the ReplicaSet's owner if Rollouts matter.
+// shortcut: running per-run pods (Argo Workflow, Tekton TaskRun) still show; compare.ignoreKinds hides them, filter by owner kind if they get noisy.
 func OperatorOwned(p corev1.Pod) bool {
 	o := metav1.GetControllerOf(&p)
-	return o != nil && !slices.Contains([]string{"ReplicaSet", "StatefulSet", "DaemonSet", "Job", "Node"}, o.Kind)
+	return o != nil && !slices.Contains([]string{"ReplicaSet", "StatefulSet", "DaemonSet", "Job", "Node"}, o.Kind) &&
+		p.Status.Phase != corev1.PodSucceeded && p.Status.Phase != corev1.PodFailed
 }

@@ -57,7 +57,7 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
 ### How apps are built
 
 - **Grouping.** Every workload (Deployment, StatefulSet, DaemonSet, CronJob, Job, or an operator's
-  custom resource such as a StrimziPodSet that owns pods directly, read from its pods) belongs to the app
+  custom resource such as a StrimziPodSet that owns pods directly, read from its unfinished pods) belongs to the app
   named by the first `groupBy` label or annotation it carries. A workload with none of them is
   grouped as app `ns:<namespace>`, so operator-created or unlabeled workloads are never dropped.
   Services, Ingresses, HPAs, ConfigMaps, Secrets (names only) and PVCs join the app of the

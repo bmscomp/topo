@@ -3,6 +3,7 @@ package topo
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
@@ -42,9 +43,11 @@ func workloads(r collect.Resources) []workload {
 	for _, j := range r.Jobs {
 		ws = append(ws, workload{"Job", j.ObjectMeta, j.Spec.Template, 0, nil})
 	}
-	// one workload per operator resource owning pods, read from its alphabetically first pod
+	// one workload per operator resource owning pods, read from its alphabetically first pod, with
+	// only the labels all its pods share so a failover (cnpg.io/instanceRole) does not change the graph
 	// shortcut: that pod's spec stands for all, so its admission-injected volumes (kube-root-ca.crt)
-	// show up and its siblings' per-pod PVCs do not, read the owner custom resource if that matters.
+	// show up and its siblings' per-pod PVCs do not, and a Service on a per-pod label
+	// (strimzi.io/pod-name) gets no selects edge, read the owner custom resource if that matters.
 	owner := func(p corev1.Pod) string {
 		o := metav1.GetControllerOf(&p) // never nil: Pods holds only OperatorOwned ones
 		return p.Namespace + "/" + o.Kind + "/" + o.Name
@@ -55,11 +58,12 @@ func workloads(r collect.Resources) []workload {
 	for i, p := range pods {
 		if i > 0 && owner(p) == owner(pods[i-1]) {
 			ws[len(ws)-1].replicas++
+			maps.DeleteFunc(ws[len(ws)-1].template.Labels, func(k, v string) bool { return p.Labels[k] != v })
 			continue
 		}
 		o := metav1.GetControllerOf(&p)
 		m := metav1.ObjectMeta{Name: o.Name, Namespace: p.Namespace, Labels: p.Labels, Annotations: p.Annotations}
-		ws = append(ws, workload{o.Kind, m, corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: p.Labels}, Spec: p.Spec}, 1, nil})
+		ws = append(ws, workload{o.Kind, m, corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: maps.Clone(p.Labels)}, Spec: p.Spec}, 1, nil})
 	}
 	return ws
 }

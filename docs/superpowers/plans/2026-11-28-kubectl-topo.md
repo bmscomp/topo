@@ -14,7 +14,7 @@
 
 - Binary name `kubectl-topo` (kubectl discovers plugins by the `kubectl-` prefix on `PATH`).
 - Strictly read-only: only `get`/`list` verbs. Never read Secret contents; never list Secrets at all (names come from pod-template references).
-- Kinds read: Nodes, Namespaces, Deployments, StatefulSets, DaemonSets, CronJobs, Jobs (not owned by a CronJob), Pods (only those an operator's custom resource controls, such as a StrimziPodSet), Services, Ingresses, HPAs, NetworkPolicies. ReplicaSets, ConfigMaps, Secrets and PVCs are not listed (images and ConfigMap/Secret/PVC names come from workload templates and operator pods' specs).
+- Kinds read: Nodes, Namespaces, Deployments, StatefulSets, DaemonSets, CronJobs, Jobs (not owned by a CronJob), Pods (only unfinished ones an operator's custom resource controls, such as a StrimziPodSet), Services, Ingresses, HPAs, NetworkPolicies. ReplicaSets, ConfigMaps, Secrets and PVCs are not listed (images and ConfigMap/Secret/PVC names come from workload templates and operator pods' specs).
 - Lists are paginated (`ListOptions.Limit = 500` + `Continue`).
 - A `403 Forbidden` on any kind/namespace is a warning on stderr, never a fatal error.
 - Exit codes for `compare`: `0` iso, `1` not iso, `2` error (CI friendly).

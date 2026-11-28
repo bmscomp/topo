@@ -134,6 +134,10 @@ func ownedPod(name, kind string) *corev1.Pod {
 func TestOperatorOwned(t *testing.T) {
 	notController := ownedPod("x", "StrimziPodSet")
 	notController.OwnerReferences[0].Controller = nil
+	succeeded := ownedPod("nightly-backup-x7k2p", "Workflow")
+	succeeded.Status.Phase = corev1.PodSucceeded
+	evicted := ownedPod("broker-2", "StrimziPodSet")
+	evicted.Status.Phase = corev1.PodFailed
 	for _, tc := range []struct {
 		pod  *corev1.Pod
 		want bool
@@ -147,6 +151,8 @@ func TestOperatorOwned(t *testing.T) {
 		{ownedPod("etcd", "Node"), false},
 		{ownedPod("debug", ""), false},
 		{notController, false},
+		{succeeded, false},
+		{evicted, false},
 	} {
 		if got := OperatorOwned(*tc.pod); got != tc.want {
 			t.Errorf("OperatorOwned(%s owned by %v) = %v, want %v", tc.pod.Name, tc.pod.OwnerReferences, got, tc.want)

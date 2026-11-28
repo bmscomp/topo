@@ -186,3 +186,33 @@ func TestBuildOperatorPods(t *testing.T) {
 		t.Errorf("edges = %+v, want %+v", app.Edges, want)
 	}
 }
+
+func TestBuildOperatorPodsSelectOnSharedLabelsOnly(t *testing.T) {
+	pod := func(name, role string) corev1.Pod {
+		return corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+			Name: name, Namespace: "db",
+			Labels:          map[string]string{"cnpg.io/cluster": "pg", "cnpg.io/instanceRole": role},
+			OwnerReferences: []metav1.OwnerReference{{APIVersion: "postgresql.cnpg.io/v1", Kind: "Cluster", Name: "pg", Controller: new(true)}},
+		}}
+	}
+	svc := func(name string, selector map[string]string) corev1.Service {
+		return corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "db"}, Spec: corev1.ServiceSpec{Selector: selector}}
+	}
+	r := collect.Resources{
+		Pods: []corev1.Pod{pod("pg-1", "primary"), pod("pg-2", "replica")},
+		Services: []corev1.Service{
+			svc("pg-rw", map[string]string{"cnpg.io/cluster": "pg", "cnpg.io/instanceRole": "primary"}),
+			svc("pg-any", map[string]string{"cnpg.io/cluster": "pg"}),
+		},
+	}
+	var got []model.Edge
+	for _, a := range Build(r, config.Default()).Apps {
+		got = append(got, a.Edges...)
+	}
+	if want := []model.Edge{{From: "Service/db/pg-any", To: "Cluster/db/pg", Type: model.EdgeSelects}}; !slices.Equal(got, want) {
+		t.Errorf("edges = %+v, want %+v", got, want)
+	}
+	if r.Pods[0].Labels["cnpg.io/instanceRole"] != "primary" {
+		t.Errorf("Build changed the caller's pod labels: %v", r.Pods[0].Labels)
+	}
+}
