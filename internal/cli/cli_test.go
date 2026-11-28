@@ -182,7 +182,8 @@ func TestCompareMistypedPath(t *testing.T) {
 
 	// EKS names its contexts arn:...:cluster/NAME: a kube context named like a path is still a context
 	eks := "arn:aws:eks:eu-west-1:1:cluster/prod"
-	kubeconfig := writeFile(t, "kubeconfig", "apiVersion: v1\nkind: Config\ncontexts:\n- name: "+eks+"\n  context: {}\n")
+	ocp := "default/api-x:6443/kube:admin" // OpenShift's NAMESPACE/HOST:PORT/USER
+	kubeconfig := writeFile(t, "kubeconfig", "apiVersion: v1\nkind: Config\ncontexts:\n- name: "+eks+"\n  context: {}\n- name: "+ocp+"\n  context: {}\n")
 	var contexts []string
 	shop := fakeFrom(t, shopYAML)
 	newClient := func(name string) (kubernetes.Interface, error) {
@@ -191,6 +192,13 @@ func TestCompareMistypedPath(t *testing.T) {
 	}
 	if out, err := run(t, newClient, "--kubeconfig", kubeconfig, "compare", snap, eks); err != nil || !slices.Equal(contexts, []string{eks}) {
 		t.Errorf("err = %v, contexts = %v, want iso against context %s\n%s", err, contexts, eks, out)
+	}
+
+	// any stat error, not only not-exist, falls back to a context: here ./default is a file, so stat fails with ENOTDIR
+	t.Chdir(filepath.Dir(writeFile(t, "default", "")))
+	contexts = nil
+	if out, err := run(t, newClient, "--kubeconfig", kubeconfig, "compare", snap, ocp); err != nil || !slices.Equal(contexts, []string{ocp}) {
+		t.Errorf("err = %v, contexts = %v, want iso against context %s\n%s", err, contexts, ocp, out)
 	}
 }
 

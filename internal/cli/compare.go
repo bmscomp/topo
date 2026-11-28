@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -61,7 +60,7 @@ func (o *root) compareCmd() *cobra.Command {
 // side reads arg as a snapshot JSON file when that file exists, else collects the kube context it names;
 // a missing arg that looks like a path (a separator or .json) and names no kube context is an error.
 func (o *root) side(ctx context.Context, cfg config.Config, arg string) (model.Snapshot, error) {
-	if _, err := os.Stat(arg); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(arg); err != nil {
 		if strings.ContainsAny(arg, "/"+string(os.PathSeparator)) || strings.HasSuffix(arg, ".json") {
 			// EKS names its contexts arn:...:cluster/NAME, so a path-like name may still be a context
 			if raw, err := o.flags.ToRawKubeConfigLoader().RawConfig(); err == nil && raw.Contexts[arg] == nil {
