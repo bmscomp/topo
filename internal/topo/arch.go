@@ -117,7 +117,7 @@ func Pattern(app model.App) string {
 		return "event-driven"
 	case count[model.RoleBackend]+count[model.RoleEntrypoint] >= 4 && callsBetween() >= 3:
 		return "microservices"
-	case count[model.RoleEntrypoint]+count[model.RoleFrontend] > 0 && count[model.RoleBackend] > 0 && count[model.RoleDatabase] > 0:
+	case count[model.RoleEntrypoint]+count[model.RoleFrontend] > 0 && count[model.RoleDatabase] > 0:
 		return "n-tier"
 	}
 	return "custom"

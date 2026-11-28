@@ -102,6 +102,16 @@ func TestPatternNTier(t *testing.T) {
 	}
 }
 
+func TestPatternTwoTier(t *testing.T) {
+	app := model.App{Components: []model.Component{
+		{Kind: "Deployment", Name: "web", Namespace: "p", Role: model.RoleEntrypoint, Exposure: "NodePort"},
+		{Kind: "StatefulSet", Name: "postgres", Namespace: "p", Role: model.RoleDatabase},
+	}}
+	if got := Pattern(app); got != "n-tier" {
+		t.Errorf("pattern = %q, want n-tier", got)
+	}
+}
+
 func TestPatternMicroservices(t *testing.T) {
 	var app model.App
 	for _, n := range []string{"a", "b", "c", "d"} {

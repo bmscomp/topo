@@ -75,7 +75,7 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
   selects it) or `backend`. ConfigMaps and Secrets are `config`, PVCs `storage`.
 - **Pattern:** `monolith` (one workload), `event-driven` (a queue and a worker),
   `microservices` (4+ backends or entrypoints with 3+ calls between them), `n-tier`
-  (entrypoint or frontend, backend and database), else `custom`.
+  (entrypoint or frontend and a database, with or without a backend), else `custom`.
 
 ### Compare
 
