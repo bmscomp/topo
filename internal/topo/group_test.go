@@ -5,6 +5,10 @@ import (
 	"slices"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/bmscomp/kubectl-topo/internal/collect"
 	"github.com/bmscomp/kubectl-topo/internal/config"
 	"github.com/bmscomp/kubectl-topo/internal/model"
 	"github.com/bmscomp/kubectl-topo/internal/testutil"
@@ -47,6 +51,50 @@ func TestGroupShop(t *testing.T) {
 	}
 	if got := app.Components[i].Images; !slices.Equal(got, []string{"ghcr.io/acme/api:2.1"}) {
 		t.Errorf("api images = %v", got)
+	}
+
+	// Without their own labels, Services, Ingresses and HPAs must still join via selector / backend / scaleTargetRef.
+	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
+	for i := range r.Services {
+		r.Services[i].Labels = nil
+	}
+	for i := range r.Ingresses {
+		r.Ingresses[i].Labels = nil
+	}
+	for i := range r.HPAs {
+		r.HPAs[i].Labels = nil
+	}
+	apps = GroupApps(r, config.Default())
+	if len(apps) != 1 || apps["shop/shop"] == nil {
+		t.Fatalf("unlabeled joiners: apps = %v, want only shop/shop", slices.Sorted(maps.Keys(apps)))
+	}
+	if got := componentKeys(apps["shop/shop"]); !slices.Equal(got, want) {
+		t.Errorf("unlabeled joiners: components =\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestGroupKeyOrderBeatsLabelOverAnnotation(t *testing.T) {
+	dep := func(name string) appsv1.Deployment {
+		return appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{
+			Name: name, Namespace: "ns",
+			Labels:      map[string]string{"app.kubernetes.io/name": name},
+			Annotations: map[string]string{"meta.helm.sh/release-name": "shop"},
+		}}
+	}
+	apps := GroupApps(collect.Resources{Deployments: []appsv1.Deployment{dep("api"), dep("worker")}}, config.Default())
+	if got := slices.Sorted(maps.Keys(apps)); !slices.Equal(got, []string{"ns/shop"}) {
+		t.Errorf("apps = %v, want [ns/shop]", got)
+	}
+}
+
+func TestGroupDaemonSetReplicasIgnoreNodeCount(t *testing.T) {
+	ds := appsv1.DaemonSet{
+		ObjectMeta: metav1.ObjectMeta{Name: "node-exporter", Namespace: "monitoring"},
+		Status:     appsv1.DaemonSetStatus{DesiredNumberScheduled: 5},
+	}
+	app := GroupApps(collect.Resources{DaemonSets: []appsv1.DaemonSet{ds}}, config.Default())["monitoring/ns:monitoring"]
+	if app == nil || len(app.Components) != 1 || app.Components[0].Replicas != 0 {
+		t.Errorf("app = %+v, want one DaemonSet component with Replicas 0", app)
 	}
 }
 

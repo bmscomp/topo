@@ -32,7 +32,8 @@ func workloads(r collect.Resources) []workload {
 		ws = append(ws, workload{"StatefulSet", s.ObjectMeta, s.Spec.Template, replicas(s.Spec.Replicas), s.Spec.VolumeClaimTemplates})
 	}
 	for _, d := range r.DaemonSets {
-		ws = append(ws, workload{"DaemonSet", d.ObjectMeta, d.Spec.Template, d.Status.DesiredNumberScheduled, nil})
+		// 0, not status.desiredNumberScheduled: that is the node count and would differ across clusters
+		ws = append(ws, workload{"DaemonSet", d.ObjectMeta, d.Spec.Template, 0, nil})
 	}
 	for _, c := range r.CronJobs {
 		ws = append(ws, workload{"CronJob", c.ObjectMeta, c.Spec.JobTemplate.Spec.Template, 0, nil})
@@ -145,11 +146,11 @@ func ingressServices(ing networkingv1.Ingress) []string {
 	return names
 }
 
-// appName is the value of the first GroupBy key in labels, then annotations,
-// else "ns:<namespace>" so unlabeled resources are never dropped.
+// appName is the value of the first GroupBy key found (labels before annotations
+// for the same key), else "ns:<namespace>" so unlabeled resources are never dropped.
 func appName(m metav1.ObjectMeta, keys []string) string {
-	for _, kv := range []map[string]string{m.Labels, m.Annotations} {
-		for _, k := range keys {
+	for _, k := range keys {
+		for _, kv := range []map[string]string{m.Labels, m.Annotations} {
 			if v := kv[k]; v != "" {
 				return v
 			}
