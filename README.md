@@ -122,6 +122,7 @@ kubectl topo apps   [-n NS | -A]             # all apps: ns, name, pattern, #com
 kubectl topo app NAME [-n NS]                # one app: components, images, edges, roles, pattern
 kubectl topo snapshot > prod.json            # full Snapshot as JSON, for offline compare
 kubectl topo compare A B                     # A/B = kube context name OR snapshot file path
+kubectl topo verify FILE...                  # check that saved output is unchanged since topo wrote it
 ```
 
 Common flags:
@@ -171,7 +172,9 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
 
 `compare A B` reads each side as a snapshot JSON file when a file with that path exists,
 otherwise as the name of a kube context; a missing path with a `/` or a `.json` suffix that names
-no kube context is an error. `-n NS` compares only that namespace, snapshot files included.
+no kube context is an error. A snapshot file whose [watermark](#verify) does not match is refused
+(exit `2`); one without a watermark still loads. `-n NS` compares only that namespace, snapshot
+files included.
 It reports gaps by scope: `cluster`, `app`,
 `component`, `image`, `role`, `exposure`, `edge`, `pattern` and `replicas`. Cluster gaps
 (version, node count, architectures) are shown but do not break iso; every other gap does.
@@ -186,6 +189,19 @@ These flags override the config's `compare` section. Images compare equal across
 (`nginx`, `nginx:latest`, `docker.io/library/nginx:latest`); `@sha256:` images compare by digest.
 
 Exit codes, for CI: `0` iso, `1` not iso, `2` error.
+
+### Verify
+
+When stdout is not a terminal (a file or a pipe), every command hides a watermark in its output:
+128 spaces and tabs at the end of the last line, encoding an HMAC-SHA256 of everything before it.
+JSON, YAML and Mermaid readers skip that whitespace, and nothing shows when the file is printed.
+`verify FILE...` prints, for each file, whether it is unchanged since topo wrote it, was modified,
+or carries no watermark. It exits `0` when every file is unchanged, `1` otherwise, `2` on error.
+
+By default the HMAC key is public, so the watermark catches edits and other tools rewriting the
+file, not someone who reads this source and recomputes it. To stop that too, set the same secret
+in `KUBECTL_TOPO_KEY` when writing and when verifying. An editor that strips trailing whitespace,
+or a CRLF conversion, removes the watermark: such a file reports `no kubectl-topo watermark`.
 
 ## Configuration
 

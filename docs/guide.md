@@ -227,9 +227,20 @@ snapshots trustworthy:
 `compare` also refuses JSON that is not a snapshot, such as the output of `app -o json`.
 [Example 7](examples.md#7-stop-a-deploy-when-environments-drift) shows both errors.
 
-A snapshot is plain JSON that topo does not sign: whoever can write the file can change what
-`compare` checks against. Keep snapshots where writes are reviewed, such as the deploy repository,
-or sign them, for example with `cosign sign-blob`, when they travel between people or jobs.
+Whoever can write a snapshot can change what `compare` checks against. topo hides a watermark in
+every file it writes, and `compare` refuses a snapshot edited since (exit `2`). A file without a
+watermark still loads, since older topo versions wrote none and an editor that strips trailing
+whitespace removes it. To require one, verify first:
+
+```sh
+kubectl topo verify prod.json && kubectl topo compare prod.json prod
+```
+
+`verify` exits `1` when the file was edited or has no watermark. With the default key, anyone who
+reads topo's source can recompute the watermark after an edit. Share a secret in
+`KUBECTL_TOPO_KEY` between the job that takes snapshots and the jobs that verify them, or sign
+snapshots, for example with `cosign sign-blob`, when they travel between people who do not share
+that secret.
 
 ## Choose compare options
 
