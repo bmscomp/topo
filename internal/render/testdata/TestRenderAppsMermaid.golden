@@ -2,13 +2,13 @@
 graph LR
   subgraph shop_2fcheckout ["shop/checkout (monolith)"]
     direction LR
-    Deployment_2fshop_2fcheckout["<b>checkout</b><br/><small>Deployment</small>"]:::plain
+    Deployment_2fshop_2fcheckout["<b>checkout</b><br/>Deployment"]:::plain
   end
   style shop_2fcheckout fill:none,stroke:#c5ccd4
   subgraph shop_2fpayments ["shop/payments (monolith)"]
     direction LR
-    Service_2fshop_2fpayments["<b>payments</b><br/><small>Service</small>"]:::plain
-    Deployment_2fshop_2fpayments["<b>payments</b><br/><small>Deployment</small>"]:::plain
+    Service_2fshop_2fpayments["<b>payments</b><br/>Service"]:::plain
+    Deployment_2fshop_2fpayments["<b>payments</b><br/>Deployment"]:::plain
   end
   style shop_2fpayments fill:none,stroke:#c5ccd4
   Deployment_2fshop_2fcheckout -.->|calls| Service_2fshop_2fpayments

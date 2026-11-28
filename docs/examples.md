@@ -237,24 +237,24 @@ in a `mermaid` block (GitHub draws it):
 ```mermaid
 %%{init: {"flowchart": {"curve": "linear", "wrappingWidth": 400}, "themeVariables": {"edgeLabelBackground": "#ffffff"}}}%%
 graph LR
-  Deployment_2fshop_2fapi("<b>api</b><br/><small>Deployment · backend</small><br/><small>ghcr.io/acme/api:2.1</small>"):::backend
-  ConfigMap_2fshop_2fapi_2dconfig[/"<b>api-config</b><br/><small>ConfigMap · config</small>"/]:::config
-  Secret_2fshop_2fapi_2ddb[/"<b>api-db</b><br/><small>Secret · config</small>"/]:::config
-  Service_2fshop_2fpayments(["<b>payments</b><br/><small>Service · external</small>"]):::external
-  Service_2fshop_2fpostgres["<b>postgres</b><br/><small>Service</small>"]:::plain
-  Service_2fshop_2fredis["<b>redis</b><br/><small>Service</small>"]:::plain
-  HorizontalPodAutoscaler_2fshop_2fapi["<b>api</b><br/><small>HPA</small>"]:::plain
-  Service_2fshop_2fapi["<b>api</b><br/><small>Service</small>"]:::plain
-  StatefulSet_2fshop_2fpostgres[("<b>postgres</b><br/><small>StatefulSet · database</small><br/><small>docker.io/library/postgres:16</small>")]:::database
-  Deployment_2fshop_2fredis[("<b>redis</b><br/><small>Deployment · cache</small><br/><small>docker.io/library/redis:7</small>")]:::cache
-  PersistentVolumeClaim_2fshop_2fdata[("<b>data</b><br/><small>PVC · storage</small>")]:::storage
-  Deployment_2fshop_2fworker("<b>worker</b><br/><small>Deployment · worker</small><br/><small>ghcr.io/acme/worker:2.1</small>"):::worker
-  Service_2fshop_2frabbitmq["<b>rabbitmq</b><br/><small>Service</small>"]:::plain
-  StatefulSet_2fshop_2frabbitmq>"<b>rabbitmq</b><br/><small>StatefulSet · queue</small><br/><small>docker.io/library/rabbitmq:3</small>"]:::queue
-  Ingress_2fshop_2fweb["<b>web</b><br/><small>Ingress</small>"]:::plain
-  Service_2fshop_2ffrontend["<b>frontend</b><br/><small>Service</small>"]:::plain
-  Deployment_2fshop_2ffrontend("<b>frontend</b><br/><small>Deployment · frontend</small><br/><small>docker.io/library/nginx:1.27</small>"):::frontend
-  CronJob_2fshop_2freport[["<b>report</b><br/><small>CronJob · job</small><br/><small>ghcr.io/acme/report:2.1</small>"]]:::job
+  Deployment_2fshop_2fapi("<b>api</b><br/>Deployment · backend<br/>ghcr.io/acme/api:2.1"):::backend
+  ConfigMap_2fshop_2fapi_2dconfig[/"<b>api-config</b><br/>ConfigMap · config"/]:::config
+  Secret_2fshop_2fapi_2ddb[/"<b>api-db</b><br/>Secret · config"/]:::config
+  Service_2fshop_2fpayments(["<b>payments</b><br/>Service · external"]):::external
+  Service_2fshop_2fpostgres["<b>postgres</b><br/>Service"]:::plain
+  Service_2fshop_2fredis["<b>redis</b><br/>Service"]:::plain
+  HorizontalPodAutoscaler_2fshop_2fapi["<b>api</b><br/>HPA"]:::plain
+  Service_2fshop_2fapi["<b>api</b><br/>Service"]:::plain
+  StatefulSet_2fshop_2fpostgres[("<b>postgres</b><br/>StatefulSet · database<br/>docker.io/library/postgres:16")]:::database
+  Deployment_2fshop_2fredis[("<b>redis</b><br/>Deployment · cache<br/>docker.io/library/redis:7")]:::cache
+  PersistentVolumeClaim_2fshop_2fdata[("<b>data</b><br/>PVC · storage")]:::storage
+  Deployment_2fshop_2fworker("<b>worker</b><br/>Deployment · worker<br/>ghcr.io/acme/worker:2.1"):::worker
+  Service_2fshop_2frabbitmq["<b>rabbitmq</b><br/>Service"]:::plain
+  StatefulSet_2fshop_2frabbitmq>"<b>rabbitmq</b><br/>StatefulSet · queue<br/>docker.io/library/rabbitmq:3"]:::queue
+  Ingress_2fshop_2fweb["<b>web</b><br/>Ingress"]:::plain
+  Service_2fshop_2ffrontend["<b>frontend</b><br/>Service"]:::plain
+  Deployment_2fshop_2ffrontend("<b>frontend</b><br/>Deployment · frontend<br/>docker.io/library/nginx:1.27"):::frontend
+  CronJob_2fshop_2freport[["<b>report</b><br/>CronJob · job<br/>ghcr.io/acme/report:2.1"]]:::job
   Deployment_2fshop_2fapi -->|mounts| ConfigMap_2fshop_2fapi_2dconfig
   Deployment_2fshop_2fapi -->|mounts| Secret_2fshop_2fapi_2ddb
   Deployment_2fshop_2fapi -.->|calls| Service_2fshop_2fpayments

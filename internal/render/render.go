@@ -329,13 +329,13 @@ func mermaidNodes(w io.Writer, a model.App, indent string) {
 		if shape[0] == "" {
 			shape = [2]string{`("`, `")`} // workloads
 		}
-		l := "<b>" + c.Name + "</b><br/><small>" + cmp.Or(shortKind[c.Kind], c.Kind)
+		// plain lines: GitHub strips <small> after mermaid sized the box for it, clipping the text
+		l := "<b>" + c.Name + "</b><br/>" + cmp.Or(shortKind[c.Kind], c.Kind)
 		if c.Role != "" {
 			l += " · " + string(c.Role)
 		}
-		l += "</small>"
 		for _, img := range c.Images {
-			l += "<br/><small>" + img + "</small>"
+			l += "<br/>" + img
 		}
 		fmt.Fprintf(w, "%s%s%s%s%s:::%s\n", indent, id(c.Key()), shape[0], quote(l), shape[1], class)
 	}
