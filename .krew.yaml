@@ -19,11 +19,6 @@ spec:
         arch: amd64
     uri: https://github.com/bmscomp/topo/releases/download/v0.3.1/kubectl-topo_darwin_amd64.tar.gz
     sha256: 64fd92f77ef84cf9cef106843bec6ba1db7bc63817d48fa52c2d11bd97c6ab7a
-    files:
-    - from: kubectl-topo
-      to: .
-    - from: LICENSE
-      to: .
     bin: kubectl-topo
   - selector:
       matchLabels:
@@ -31,11 +26,6 @@ spec:
         arch: arm64
     uri: https://github.com/bmscomp/topo/releases/download/v0.3.1/kubectl-topo_darwin_arm64.tar.gz
     sha256: 7f5641660e96626ac206c05b9d819fb34ac35af6535205c3eb0e38ab2a576207
-    files:
-    - from: kubectl-topo
-      to: .
-    - from: LICENSE
-      to: .
     bin: kubectl-topo
   - selector:
       matchLabels:
@@ -43,11 +33,6 @@ spec:
         arch: amd64
     uri: https://github.com/bmscomp/topo/releases/download/v0.3.1/kubectl-topo_linux_amd64.tar.gz
     sha256: 0a9bd7b8e8a8a0abb4235debf7c7a3ff6f150563342c1de596a85c0bc3a56fa6
-    files:
-    - from: kubectl-topo
-      to: .
-    - from: LICENSE
-      to: .
     bin: kubectl-topo
   - selector:
       matchLabels:
@@ -55,11 +40,6 @@ spec:
         arch: arm64
     uri: https://github.com/bmscomp/topo/releases/download/v0.3.1/kubectl-topo_linux_arm64.tar.gz
     sha256: 91dab05d378077faee4c297b4082c4abfb3cee535fa4fa3d03f79cc5c0657f20
-    files:
-    - from: kubectl-topo
-      to: .
-    - from: LICENSE
-      to: .
     bin: kubectl-topo
   - selector:
       matchLabels:
@@ -67,11 +47,6 @@ spec:
         arch: amd64
     uri: https://github.com/bmscomp/topo/releases/download/v0.3.1/kubectl-topo_windows_amd64.tar.gz
     sha256: 31a49b24b1de590b43abd4ef66d6bf67f7a7308344f71b6087bcbdbe8762dc35
-    files:
-    - from: kubectl-topo.exe
-      to: .
-    - from: LICENSE
-      to: .
     bin: kubectl-topo.exe
   - selector:
       matchLabels:
@@ -79,9 +54,4 @@ spec:
         arch: arm64
     uri: https://github.com/bmscomp/topo/releases/download/v0.3.1/kubectl-topo_windows_arm64.tar.gz
     sha256: 97a58286447321399d7a23972f336256bd65136eceb4db2b2e3d95a87c35c5f9
-    files:
-    - from: kubectl-topo.exe
-      to: .
-    - from: LICENSE
-      to: .
     bin: kubectl-topo.exe
