@@ -109,3 +109,15 @@ func TestCollectPaginates(t *testing.T) {
 		t.Errorf("Deployments = %v", r.Deployments)
 	}
 }
+
+func TestCollectDoesNotListConfigMapsOrPVCs(t *testing.T) {
+	cs := fake.NewClientset(&corev1.ConfigMap{ObjectMeta: meta("api-config"), Data: map[string]string{"k": "v"}})
+	if _, _, err := Collect(context.Background(), cs, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range cs.Actions() {
+		if a.GetVerb() == "list" && (a.GetResource().Resource == "configmaps" || a.GetResource().Resource == "persistentvolumeclaims") {
+			t.Errorf("Collect listed %s", a.GetResource().Resource)
+		}
+	}
+}

@@ -14,7 +14,7 @@
 
 - Binary name `kubectl-topo` (kubectl discovers plugins by the `kubectl-` prefix on `PATH`).
 - Strictly read-only: only `get`/`list` verbs. Never read Secret contents; never list Secrets at all (names come from pod-template references).
-- Kinds read: Nodes, Namespaces, Deployments, StatefulSets, DaemonSets, CronJobs, Jobs (not owned by a CronJob), Services, Ingresses, ConfigMaps (names only), PVCs, HPAs, NetworkPolicies. Pods and ReplicaSets are not listed (images come from workload templates).
+- Kinds read: Nodes, Namespaces, Deployments, StatefulSets, DaemonSets, CronJobs, Jobs (not owned by a CronJob), Services, Ingresses, HPAs, NetworkPolicies. Pods, ReplicaSets, ConfigMaps, Secrets and PVCs are not listed (images and ConfigMap/Secret/PVC names come from workload templates).
 - Lists are paginated (`ListOptions.Limit = 500` + `Continue`).
 - A `403 Forbidden` on any kind/namespace is a warning on stderr, never a fatal error.
 - Exit codes for `compare`: `0` iso, `1` not iso, `2` error (CI friendly).
@@ -139,7 +139,6 @@ internal/testutil/load.go       LoadResources(path) collect.Resources (test help
     Deployments []appsv1.Deployment; StatefulSets []appsv1.StatefulSet; DaemonSets []appsv1.DaemonSet
     CronJobs []batchv1.CronJob; Jobs []batchv1.Job
     Services []corev1.Service; Ingresses []networkingv1.Ingress
-    ConfigMaps []corev1.ConfigMap; PVCs []corev1.PersistentVolumeClaim
     HPAs []autoscalingv2.HorizontalPodAutoscaler; NetworkPolicies []networkingv1.NetworkPolicy
   }
   func testutil.LoadResources(t *testing.T, path string) collect.Resources // decode multi-doc YAML via scheme.Codecs.UniversalDeserializer()

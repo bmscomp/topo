@@ -29,8 +29,6 @@ type Resources struct {
 	Jobs            []batchv1.Job
 	Services        []corev1.Service
 	Ingresses       []networkingv1.Ingress
-	ConfigMaps      []corev1.ConfigMap
-	PVCs            []corev1.PersistentVolumeClaim
 	HPAs            []autoscalingv2.HorizontalPodAutoscaler
 	NetworkPolicies []networkingv1.NetworkPolicy
 }
@@ -60,8 +58,6 @@ func Collect(ctx context.Context, cs kubernetes.Interface, ns string) (Resources
 	r.Jobs = listAll(c, "jobs", cs.BatchV1().Jobs(ns).List, func(l *batchv1.JobList) []batchv1.Job { return slices.DeleteFunc(l.Items, ownedByCronJob) })
 	r.Services = listAll(c, "services", cs.CoreV1().Services(ns).List, func(l *corev1.ServiceList) []corev1.Service { return l.Items })
 	r.Ingresses = listAll(c, "ingresses", cs.NetworkingV1().Ingresses(ns).List, func(l *networkingv1.IngressList) []networkingv1.Ingress { return l.Items })
-	r.ConfigMaps = listAll(c, "configmaps", cs.CoreV1().ConfigMaps(ns).List, func(l *corev1.ConfigMapList) []corev1.ConfigMap { return l.Items })
-	r.PVCs = listAll(c, "persistentvolumeclaims", cs.CoreV1().PersistentVolumeClaims(ns).List, func(l *corev1.PersistentVolumeClaimList) []corev1.PersistentVolumeClaim { return l.Items })
 	r.HPAs = listAll(c, "horizontalpodautoscalers", cs.AutoscalingV2().HorizontalPodAutoscalers(ns).List, func(l *autoscalingv2.HorizontalPodAutoscalerList) []autoscalingv2.HorizontalPodAutoscaler {
 		return l.Items
 	})

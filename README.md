@@ -150,7 +150,7 @@ metadata:
   name: kubectl-topo-reader
 rules:
   - apiGroups: [""]
-    resources: [nodes, namespaces, services, configmaps, persistentvolumeclaims]
+    resources: [nodes, namespaces, services]
     verbs: [get, list]
   - apiGroups: [apps]
     resources: [deployments, statefulsets, daemonsets]

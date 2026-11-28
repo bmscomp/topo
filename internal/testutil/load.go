@@ -74,10 +74,8 @@ func LoadResources(t *testing.T, path string) collect.Resources {
 			r.Services = append(r.Services, *o)
 		case *networkingv1.Ingress:
 			r.Ingresses = append(r.Ingresses, *o)
-		case *corev1.ConfigMap:
-			r.ConfigMaps = append(r.ConfigMaps, *o)
-		case *corev1.PersistentVolumeClaim:
-			r.PVCs = append(r.PVCs, *o)
+		case *corev1.ConfigMap, *corev1.PersistentVolumeClaim:
+			// not collected: their components come from pod-template references
 		case *autoscalingv2.HorizontalPodAutoscaler:
 			r.HPAs = append(r.HPAs, *o)
 		case *networkingv1.NetworkPolicy:
