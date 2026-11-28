@@ -1,7 +1,11 @@
 package topo
 
 import (
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -115,5 +119,103 @@ func TestPatternMicroservices(t *testing.T) {
 	app.Edges = app.Edges[:len(app.Edges)-1] // only 2 calls between services left
 	if got := Pattern(app); got != "custom" {
 		t.Errorf("with 2 calls: pattern = %q, want custom", got)
+	}
+}
+
+// buildYAML builds a Snapshot from an inline multi-document manifest and indexes components across apps.
+func buildYAML(t *testing.T, manifest string) map[string]model.Component {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "r.yaml")
+	if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]model.Component{}
+	for _, a := range Build(testutil.LoadResources(t, path), config.Default()).Apps {
+		maps.Copy(m, byKey(a))
+	}
+	return m
+}
+
+func TestRolesIngressFanOut(t *testing.T) {
+	var docs []string
+	for _, n := range []string{"web", "api"} {
+		docs = append(docs, `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: `+n+`, namespace: p, labels: {app.kubernetes.io/name: `+n+`}}
+spec:
+  selector: {matchLabels: {app: `+n+`}}
+  template:
+    metadata: {labels: {app: `+n+`}}
+    spec: {containers: [{name: c, image: ghcr.io/x/`+n+`:1}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: `+n+`, namespace: p}
+spec: {selector: {app: `+n+`}, ports: [{port: 80}]}`)
+	}
+	docs = append(docs, `
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: main, namespace: p}
+spec:
+  rules:
+  - http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: web, port: {number: 80}}}}
+      - {path: /api, pathType: Prefix, backend: {service: {name: api, port: {number: 80}}}}`)
+	cs := buildYAML(t, strings.Join(docs, "\n---"))
+	for _, n := range []string{"web", "api"} {
+		if c := cs["Deployment/p/"+n]; c.Role != model.RoleEntrypoint || c.Exposure != "ingress" {
+			t.Errorf("%s role/exposure = %q/%q, want entrypoint/ingress", n, c.Role, c.Exposure)
+		}
+		if c := cs["Service/p/"+n]; c.Exposure != "ingress" {
+			t.Errorf("Service %s exposure = %q, want ingress", n, c.Exposure)
+		}
+	}
+}
+
+func TestRolesIgnoreInitContainerImage(t *testing.T) {
+	cs := buildYAML(t, `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: p}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      initContainers: [{name: wait-db, image: postgres:16-alpine}]
+      containers: [{name: api, image: ghcr.io/x/api:1}, {name: exporter, image: oliver006/redis_exporter:v1}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api, namespace: p}
+spec: {selector: {app: api}}`)
+	c := cs["Deployment/p/api"]
+	if c.Role != model.RoleBackend {
+		t.Errorf("role = %q, want backend", c.Role)
+	}
+	if len(c.Images) == 0 || c.Images[0] != "ghcr.io/x/api:1" {
+		t.Errorf("images = %v, want main container first", c.Images)
+	}
+}
+
+func TestRolesServiceWithSelectorNotExternal(t *testing.T) {
+	cs := buildYAML(t, `
+apiVersion: v1
+kind: Service
+metadata: {name: pg-rw, namespace: p, labels: {app.kubernetes.io/part-of: x}}
+spec: {selector: {cnpg.io/cluster: pg}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ext, namespace: p, labels: {app.kubernetes.io/part-of: x}}
+spec: {type: ExternalName, externalName: db.example.com}`)
+	if got := cs["Service/p/pg-rw"].Role; got != "" {
+		t.Errorf("pg-rw role = %q, want \"\" (has a selector)", got)
+	}
+	if got := cs["Service/p/ext"].Role; got != model.RoleExternal {
+		t.Errorf("ext role = %q, want external", got)
 	}
 }

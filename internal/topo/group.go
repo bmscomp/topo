@@ -57,7 +57,8 @@ func (w workload) key() string { return w.kind + "/" + w.Namespace + "/" + w.Nam
 
 func (w workload) component() model.Component {
 	c := model.Component{Kind: w.kind, Name: w.Name, Namespace: w.Namespace, Replicas: w.replicas}
-	for _, ct := range slices.Concat(w.template.Spec.InitContainers, w.template.Spec.Containers) {
+	// main containers first: ClassifyRoles reads the role from Images[0]
+	for _, ct := range slices.Concat(w.template.Spec.Containers, w.template.Spec.InitContainers) {
 		if img := model.NormalizeImage(ct.Image).String(); !slices.Contains(c.Images, img) {
 			c.Images = append(c.Images, img)
 		}
@@ -191,6 +192,12 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 			add(name, c)
 		}
 	}
+	routed := map[string]bool{} // "ns/svc" an Ingress routes to, whichever app the Ingress lands in
+	for _, ing := range r.Ingresses {
+		for _, svc := range ingressServices(ing) {
+			routed[ing.Namespace+"/"+svc] = true
+		}
+	}
 	for _, s := range r.Services {
 		if excluded(s.Namespace) {
 			continue
@@ -208,6 +215,11 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 		c := model.Component{Kind: "Service", Name: s.Name, Namespace: s.Namespace}
 		if t := s.Spec.Type; t == corev1.ServiceTypeLoadBalancer || t == corev1.ServiceTypeNodePort {
 			c.Exposure = string(t) // ClassifyRoles carries it to the selected workloads
+		} else if routed[s.Namespace+"/"+s.Name] {
+			c.Exposure = "ingress"
+		}
+		if len(s.Spec.Selector) == 0 {
+			c.Role = model.RoleExternal // ExternalName or manual Endpoints
 		}
 		for _, p := range s.Spec.Ports {
 			c.Ports = append(c.Ports, p.Port)

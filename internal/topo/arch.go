@@ -16,8 +16,9 @@ func isWorkload(kind string) bool {
 	return false
 }
 
-// ClassifyRoles sets every component's Role and the Exposure of Services and workloads.
-// app.Edges must already be set: exposure and Service selection are read from them.
+// ClassifyRoles sets every workload's Role and Exposure, and the Role of ConfigMaps, Secrets and PVCs.
+// Services keep the Exposure and Role GroupApps gave them. app.Edges must already be set:
+// which Services select a workload is read from them.
 func ClassifyRoles(app *model.App, cfg config.Config) {
 	res := map[model.Role][]*regexp.Regexp{}
 	for role, ps := range cfg.RolePatterns {
@@ -25,28 +26,20 @@ func ClassifyRoles(app *model.App, cfg config.Config) {
 			res[role] = append(res[role], regexp.MustCompile(p)) // config.Load rejects invalid patterns
 		}
 	}
+	// shortcut: assumes the first container is the main one, upgrade when kubectl.kubernetes.io/default-container matters
 	matches := func(c model.Component, role model.Role) bool {
-		return slices.ContainsFunc(res[role], func(re *regexp.Regexp) bool { return slices.ContainsFunc(c.Images, re.MatchString) })
+		return len(c.Images) > 0 && slices.ContainsFunc(res[role], func(re *regexp.Regexp) bool { return re.MatchString(c.Images[0]) })
 	}
 
-	routed := map[string]bool{}         // Service keys an Ingress routes to
 	selectedBy := map[string][]string{} // workload key → Services selecting it
-	selecting := map[string]bool{}      // Services with a selects edge
 	for _, e := range app.Edges {
-		switch e.Type {
-		case model.EdgeRoutes:
-			routed[e.To] = true
-		case model.EdgeSelects:
+		if e.Type == model.EdgeSelects {
 			selectedBy[e.To] = append(selectedBy[e.To], e.From)
-			selecting[e.From] = true
 		}
 	}
-	exposure := map[string]string{} // Service key → exposure; LoadBalancer/NodePort come from GroupApps
-	for i := range app.Components {
-		if c := &app.Components[i]; c.Kind == "Service" {
-			if c.Exposure == "" && routed[c.Key()] {
-				c.Exposure = "ingress"
-			}
+	exposure := map[string]string{} // Service key → exposure, set by GroupApps
+	for _, c := range app.Components {
+		if c.Kind == "Service" {
 			exposure[c.Key()] = c.Exposure
 		}
 	}
@@ -79,9 +72,6 @@ func ClassifyRoles(app *model.App, cfg config.Config) {
 			default:
 				c.Role = model.RoleBackend
 			}
-		case c.Kind == "Service" && !selecting[c.Key()]:
-			// No selects edge: no selector (ExternalName, manual Endpoints) or backends we do not list.
-			c.Role = model.RoleExternal
 		case c.Kind == "ConfigMap" || c.Kind == "Secret":
 			c.Role = model.RoleConfig
 		case c.Kind == "PersistentVolumeClaim":
