@@ -145,28 +145,37 @@ func TestEdgesNetworkPolicyAllows(t *testing.T) {
 
 func TestRefersTo(t *testing.T) {
 	for _, tc := range []struct {
-		text, from string
-		want       bool
+		name, text, from string
+		want             bool
 	}{
-		{"postgres", "shop", true},
-		{"postgres://postgres:5432/db", "shop", true},
-		{"user:pw@postgres:5432", "shop", true},
-		{"--db=postgres", "shop", true},
-		{"pg_isready -h postgres -p 5432", "shop", true},
-		{"postgres.shop", "other", true},
-		{"postgres.shop.svc.cluster.local:5432", "other", true},
-		{"postgres:5432", "other", false}, // a bare name does not resolve across namespaces
-		{"my-postgres", "shop", false},
-		{"postgres-replica:5432", "shop", false},
-		{"postgres.example.com", "shop", false},
-		{"https://partner.example.com/postgres/v1", "shop", false}, // a URL path segment is not a host
-		{"postgres://pg-main:5432/x", "shop", false},               // nor is a URL scheme
-		{"postgres://u:p@pg-main:5432/postgres", "shop", false},
-		{"/etc/postgres/postgres.conf", "shop", false},
-		{"http://postgres/health", "shop", true},
+		{"postgres", "postgres", "shop", true},
+		{"postgres", "postgres://postgres:5432/db", "shop", true},
+		{"postgres", "user:pw@postgres:5432", "shop", true},
+		{"postgres", "--db=postgres", "shop", true},
+		{"postgres", "pg_isready -h postgres -p 5432", "shop", true},
+		{"postgres", "postgres.shop", "other", true},
+		{"postgres", "postgres.shop.svc.cluster.local:5432", "other", true},
+		{"postgres", "postgres:5432", "other", false}, // a bare name does not resolve across namespaces
+		{"postgres", "my-postgres", "shop", false},
+		{"postgres", "postgres-replica:5432", "shop", false},
+		{"postgres", "postgres.example.com", "shop", false},
+		{"postgres", "https://partner.example.com/postgres/v1", "shop", false}, // a URL path segment is not a host
+		{"postgres", "postgres://pg-main:5432/x", "shop", false},               // nor is a URL scheme
+		{"postgres", "postgres://u:p@pg-main:5432/postgres", "shop", false},
+		{"postgres", "/etc/postgres/postgres.conf", "shop", false},
+		{"postgres", "http://postgres/health", "shop", true},
+		{"kafka", "kafka:9092,zk:2181", "shop", true}, // comma-separated host lists
+		{"zk", "kafka:9092,zk:2181", "shop", true},
+		{"postgres", "redis.shop:6379,postgres.shop.svc:5432", "other", true},
+		{"redis", "redis.shop:6379,postgres.shop.svc:5432", "other", true},
+		{"redis", `["redis:6379"]`, "shop", true}, // quoted values
+		{"zk", `BOOTSTRAP="kafka:9092,zk:2181"`, "shop", true},
+		{"postgres", "HOSTS='postgres'", "shop", true},
+		{"kafka", "notkafka:9092,zk:2181", "shop", false},
+		{"postgres", `"postgres://pg-main:5432/x"`, "shop", false},
 	} {
-		if got := refersTo(tc.text, tc.from, "postgres", "shop"); got != tc.want {
-			t.Errorf("refersTo(%q from %s) = %v, want %v", tc.text, tc.from, got, tc.want)
+		if got := refersTo(tc.text, tc.from, tc.name, "shop"); got != tc.want {
+			t.Errorf("refersTo(%q, %s from %s) = %v, want %v", tc.text, tc.name, tc.from, got, tc.want)
 		}
 	}
 }

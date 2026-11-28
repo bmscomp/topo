@@ -141,13 +141,14 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 }
 
 // refersTo reports whether text names Service name in namespace ns as a whole host token
-// (name, name.ns, name.ns.svc[.cluster.local], after start, //, @, = or a space,
-// before :port, /, a space or the end), seen from namespace from: a bare name only
-// resolves inside its own namespace. A URL path (/api/) or scheme (redis://) is not a host.
+// (name, name.ns, name.ns.svc[.cluster.local], after start, //, @, =, a comma, a quote or
+// a space, before :port, /, a comma, a quote, a space or the end), seen from namespace
+// from: a bare name only resolves inside its own namespace. A URL path (/api/) or scheme
+// (redis://) is not a host.
 func refersTo(text, from, name, ns string) bool {
 	nsPart := `(\.` + regexp.QuoteMeta(ns) + `(\.svc(\.cluster\.local)?)?)`
 	if ns == from {
 		nsPart += "?"
 	}
-	return regexp.MustCompile(`(^|//|[@=\s])` + regexp.QuoteMeta(name) + nsPart + `(:\d|/|\s|$)`).MatchString(text)
+	return regexp.MustCompile(`(^|//|[@=,"'\s])` + regexp.QuoteMeta(name) + nsPart + `(:\d|[/,"'\s]|$)`).MatchString(text)
 }
