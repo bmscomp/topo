@@ -14,7 +14,7 @@ With [krew](https://krew.sigs.k8s.io/), from the manifest in this repository:
 kubectl krew install --manifest=.krew.yaml
 ```
 
-From source (Go 1.27+), put the `kubectl-topo` binary anywhere on your `PATH`:
+From source (Go 1.27.4+), put the `kubectl-topo` binary anywhere on your `PATH`:
 
 ```sh
 go install github.com/bmscomp/kubectl-topo/cmd/kubectl-topo@latest

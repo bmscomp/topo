@@ -70,8 +70,10 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("read config %s: %w", path, err)
 	}
-	// Unmarshalling over the defaults keeps every field the file does not set.
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	// Unmarshalling over the defaults keeps every field the file does not set; strict rejects unknown keys.
+	// shortcut: keys match case-insensitively (encoding/json), so groupby still sets groupBy; decode with
+	// sigs.k8s.io/json (already in go.mod, indirect) if case-exact keys are wanted.
+	if err := yaml.UnmarshalStrict(data, &cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
 	}
 	for role, ps := range cfg.RolePatterns {
