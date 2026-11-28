@@ -159,8 +159,9 @@ func TestEdgesSkipsForeignNetworkPolicies(t *testing.T) {
 			},
 		})
 	}
-	if got := testing.AllocsPerRun(10, func() { Edges(app, r, config.Default()) }); got != base {
-		t.Errorf("Edges allocs = %v with 100 policies in other namespaces, want %v: foreign policies are evaluated", got, base)
+	// Slack absorbs the race runtime's own allocation noise; evaluating the 100 policies costs ~2200.
+	if got := testing.AllocsPerRun(10, func() { Edges(app, r, config.Default()) }); got > base+100 {
+		t.Errorf("Edges allocs = %v with 100 policies in other namespaces, want <= %v: foreign policies are evaluated", got, base+100)
 	}
 }
 
