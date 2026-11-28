@@ -175,3 +175,27 @@ func TestCompareRejectsNonSnapshotJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionFlag(t *testing.T) {
+	streams, _, out, _ := genericiooptions.NewTestIOStreams()
+	cmd := NewRoot(streams, noClient(t))
+	cmd.Version = "1.2.3"
+	cmd.SetArgs([]string{"--version"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "1.2.3") {
+		t.Errorf("--version printed %q", out.String())
+	}
+}
+
+// -v is kubectl's verbosity habit, so it must not mean --version.
+func TestNoVersionShorthand(t *testing.T) {
+	streams, _, _, _ := genericiooptions.NewTestIOStreams()
+	cmd := NewRoot(streams, noClient(t))
+	cmd.Version = "1.2.3"
+	cmd.SetArgs([]string{"-v"})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "unknown shorthand flag") {
+		t.Errorf("-v: got error %v, want unknown shorthand flag", err)
+	}
+}

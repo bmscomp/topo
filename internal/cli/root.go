@@ -55,6 +55,7 @@ func NewRoot(streams genericiooptions.IOStreams, newClient func(context string) 
 	o.flags.AddFlags(cmd.PersistentFlags())
 	cmd.PersistentFlags().StringVarP(&o.output, "output", "o", "", "output format: table|tree|json|yaml|mermaid (default: the config's output, else table)")
 	cmd.PersistentFlags().StringVar(&o.configPath, "config", "", "config file (default $XDG_CONFIG_HOME/kubectl-topo/config.yaml)")
+	cmd.Flags().Bool("version", false, "version for kubectl topo") // cobra's default takes -v, kubectl's verbosity habit
 	cmd.AddCommand(o.clusterCmd(), o.appsCmd(), o.appCmd(), o.snapshotCmd(), o.compareCmd())
 	return cmd
 }
