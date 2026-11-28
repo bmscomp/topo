@@ -121,10 +121,17 @@ func TestMermaidIDsUnique(t *testing.T) {
 	}
 }
 
+// Every label form (one bracket shape per role) must carry the escaped name.
 func TestMermaidEscapesQuotes(t *testing.T) {
-	c := model.Component{Kind: "Deployment", Name: `we"ird`, Namespace: "shop"}
-	as := []model.App{{Name: `we"ird`, Namespace: "shop", Pattern: "monolith", Components: []model.Component{c}}}
-	r := compare.Report{Gaps: []compare.Gap{{Scope: "image", Path: `shop/we"ird`, Kind: compare.Changed, A: `a"`, B: `b"`}}}
+	forms := map[model.Role]string{"": `["`, model.RoleBackend: `("`, model.RoleJob: `[["`, model.RoleDatabase: `[("`,
+		model.RoleQueue: `>"`, model.RoleConfig: `[/"`, model.RoleExternal: `(["`}
+	var cs []model.Component
+	for r := range forms {
+		cs = append(cs, model.Component{Kind: "Deployment", Name: `we"ird-` + string(r), Namespace: "shop", Role: r, Images: []string{`img"`}})
+	}
+	as := []model.App{{Name: `we"ird`, Namespace: "shop", Pattern: "monolith", Components: cs}}
+	r := compare.Report{Gaps: []compare.Gap{{Scope: "image", Path: `shop/we"ird`, Kind: compare.Changed, A: `a"`, B: `b"`},
+		{Scope: "component", Path: `shop/o"nly`, Kind: compare.MissingInB}}}
 	for _, v := range []any{as, r} {
 		var buf bytes.Buffer
 		if err := Render(&buf, v, "mermaid"); err != nil {
@@ -135,10 +142,25 @@ func TestMermaidEscapesQuotes(t *testing.T) {
 			t.Errorf("no #quot; in:\n%s", out)
 		}
 		for _, l := range strings.Split(out, "\n") {
-			if i, j := strings.Index(l, `["`), strings.LastIndex(l, `"]`); i >= 0 && strings.Contains(l[i+2:j], `"`) {
+			if strings.HasPrefix(l, "%%") {
+				continue // the init line is JSON
+			}
+			if i, j := strings.Index(l, `"`), strings.LastIndex(l, `"`); i < j && strings.Contains(l[i+1:j], `"`) {
 				t.Errorf("unescaped quote in label: %s", l)
 			}
 		}
+	}
+	var buf bytes.Buffer
+	if err := Render(&buf, as, "mermaid"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cs {
+		if want := id(c.Key()) + forms[c.Role] + "<b>we#quot;ird"; !strings.Contains(buf.String(), want) {
+			t.Errorf("no %s in:\n%s", want, buf.String())
+		}
+	}
+	if !strings.Contains(buf.String(), `subgraph shop_2fwe_22ird ["shop/we#quot;ird (monolith)"]`) {
+		t.Errorf("subgraph title not escaped:\n%s", buf.String())
 	}
 }
 

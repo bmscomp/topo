@@ -62,8 +62,10 @@ Error: app "nosuch" not found; available: shop
 **mermaid** is for diagrams in docs, wikis and pull requests. Inferred calls are dotted (`-.->`),
 everything else is solid (`-->`). Put the output between `` ```mermaid `` fences in a Markdown
 file, issue or PR description and GitHub draws it, as in [example 3](examples.md#3-draw-it).
-`apps -o mermaid` draws every app as a subgraph, and `compare -o mermaid` draws the gaps of each
-side.
+Shapes and colours follow the role, as in dot: data stores are cylinders, queues flags, config
+slanted, external Services dashed pills. `apps -o mermaid` draws every app as a subgraph, and
+`compare -o mermaid` puts A and B side by side, one row per gap, with a dashed "not in" slot on the
+side that lacks it.
 
 **dot** is the same graph for [Graphviz](https://graphviz.org/), for diagrams too big for Mermaid
 or wanted as SVG or PNG: `kubectl topo apps -o dot | dot -Tsvg > apps.svg`. The shape says what a

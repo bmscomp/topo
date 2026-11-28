@@ -86,20 +86,50 @@ StatefulSet/postgres          →   PersistentVolumeClaim/data   mounts
 ```
 
 The same app with `-o mermaid`, which GitHub and most Markdown viewers draw (trimmed to the
-long-running workloads and their main edges, without the image lines):
+long-running workloads and their main edges):
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "linear", "wrappingWidth": 400}, "themeVariables": {"edgeLabelBackground": "#ffffff"}}}%%
 graph LR
-  ing["Ingress/web"] -->|routes| fsvc["Service/frontend"]
-  fsvc -->|selects| fe["Deployment/frontend<br/>(frontend)"]
-  api["Deployment/api<br/>(backend)"] -.->|calls| pg["Service/postgres"]
-  api -.->|calls| rd["Service/redis"]
-  api -.->|calls| pay["Service/payments<br/>(external)"]
-  pg -->|selects| pgs["StatefulSet/postgres<br/>(database)"]
-  rd -->|selects| rdd["Deployment/redis<br/>(cache)"]
-  wk["Deployment/worker<br/>(worker)"] -.->|calls| mq["Service/rabbitmq"]
-  mq -->|selects| mqs["StatefulSet/rabbitmq<br/>(queue)"]
-  hpa["HorizontalPodAutoscaler/api"] -->|scales| api
+  Deployment_2fshop_2fapi("<b>api</b><br/><small>Deployment · backend</small><br/><small>ghcr.io/acme/api:2.1</small>"):::backend
+  Service_2fshop_2fpayments(["<b>payments</b><br/><small>Service · external</small>"]):::external
+  Service_2fshop_2fpostgres["<b>postgres</b><br/><small>Service</small>"]:::plain
+  Service_2fshop_2fredis["<b>redis</b><br/><small>Service</small>"]:::plain
+  HorizontalPodAutoscaler_2fshop_2fapi["<b>api</b><br/><small>HPA</small>"]:::plain
+  StatefulSet_2fshop_2fpostgres[("<b>postgres</b><br/><small>StatefulSet · database</small><br/><small>docker.io/library/postgres:16</small>")]:::database
+  Deployment_2fshop_2fredis[("<b>redis</b><br/><small>Deployment · cache</small><br/><small>docker.io/library/redis:7</small>")]:::cache
+  Deployment_2fshop_2fworker("<b>worker</b><br/><small>Deployment · worker</small><br/><small>ghcr.io/acme/worker:2.1</small>"):::worker
+  Service_2fshop_2frabbitmq["<b>rabbitmq</b><br/><small>Service</small>"]:::plain
+  StatefulSet_2fshop_2frabbitmq>"<b>rabbitmq</b><br/><small>StatefulSet · queue</small><br/><small>docker.io/library/rabbitmq:3</small>"]:::queue
+  Ingress_2fshop_2fweb["<b>web</b><br/><small>Ingress</small>"]:::plain
+  Service_2fshop_2ffrontend["<b>frontend</b><br/><small>Service</small>"]:::plain
+  Deployment_2fshop_2ffrontend("<b>frontend</b><br/><small>Deployment · frontend</small><br/><small>docker.io/library/nginx:1.27</small>"):::frontend
+  Deployment_2fshop_2fapi -.->|calls| Service_2fshop_2fpayments
+  Deployment_2fshop_2fapi -.->|calls| Service_2fshop_2fpostgres
+  Deployment_2fshop_2fapi -.->|calls| Service_2fshop_2fredis
+  HorizontalPodAutoscaler_2fshop_2fapi -->|scales| Deployment_2fshop_2fapi
+  Service_2fshop_2fpostgres -->|selects| StatefulSet_2fshop_2fpostgres
+  Service_2fshop_2fredis -->|selects| Deployment_2fshop_2fredis
+  Deployment_2fshop_2fworker -.->|calls| Service_2fshop_2frabbitmq
+  Service_2fshop_2frabbitmq -->|selects| StatefulSet_2fshop_2frabbitmq
+  Ingress_2fshop_2fweb -->|routes| Service_2fshop_2ffrontend
+  Service_2fshop_2ffrontend -->|selects| Deployment_2fshop_2ffrontend
+  linkStyle 8 stroke:#3d6a99,stroke-width:1.5px,color:#3d6a99
+  linkStyle 4,5,7,9 stroke:#7b8794,color:#52606d
+  linkStyle 0,1,2,6 stroke:#3d6a99,stroke-width:1.5px,color:#3d6a99
+  linkStyle 3 stroke:#9a6a24,color:#7a5418
+  classDef entrypoint fill:#dbe7f5,stroke:#3d6a99,color:#1f2933
+  classDef frontend fill:#dbe7f5,stroke:#3d6a99,color:#1f2933
+  classDef backend fill:#dcefe4,stroke:#3b7a57,color:#1f2933
+  classDef worker fill:#f8ead6,stroke:#9a6a24,color:#1f2933
+  classDef job fill:#f8ead6,stroke:#9a6a24,color:#1f2933
+  classDef database fill:#e6e0f2,stroke:#5e4b8b,color:#1f2933
+  classDef cache fill:#f6dfe6,stroke:#94455e,color:#1f2933
+  classDef storage fill:#e9e9e9,stroke:#6b6b6b,color:#1f2933
+  classDef queue fill:#d9eeee,stroke:#2f7373,color:#1f2933
+  classDef config fill:#fbf6dc,stroke:#8f8240,color:#1f2933
+  classDef external fill:#ffffff,stroke:#7b8794,stroke-dasharray:5 3,color:#52606d
+  classDef plain fill:#ffffff,stroke:#a3adb8,color:#52606d
 ```
 
 `kubectl topo compare prod staging`:

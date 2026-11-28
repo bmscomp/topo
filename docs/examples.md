@@ -231,45 +231,67 @@ Goal: a diagram of the app for a design doc or a pull request.
 kubectl topo app shop -n shop -o mermaid
 ```
 
-The output, unchanged, in a `mermaid` block (GitHub draws it):
+The output of the current version (newer than the v0.1.1 used for the other examples), unchanged,
+in a `mermaid` block (GitHub draws it):
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "linear", "wrappingWidth": 400}, "themeVariables": {"edgeLabelBackground": "#ffffff"}}}%%
 graph LR
-  ConfigMap_2fshop_2fapi_2dconfig["ConfigMap/api-config<br/>(config)"]
-  CronJob_2fshop_2freport["CronJob/report<br/>(job)<br/>ghcr.io/acme/report:2.1"]
-  Deployment_2fshop_2fapi["Deployment/api<br/>(backend)<br/>ghcr.io/acme/api:2.1"]
-  Deployment_2fshop_2ffrontend["Deployment/frontend<br/>(frontend)<br/>docker.io/library/nginx:1.27"]
-  Deployment_2fshop_2fredis["Deployment/redis<br/>(cache)<br/>docker.io/library/redis:7"]
-  Deployment_2fshop_2fworker["Deployment/worker<br/>(worker)<br/>ghcr.io/acme/worker:2.1"]
-  HorizontalPodAutoscaler_2fshop_2fapi["HorizontalPodAutoscaler/api"]
-  Ingress_2fshop_2fweb["Ingress/web"]
-  PersistentVolumeClaim_2fshop_2fdata["PersistentVolumeClaim/data<br/>(storage)"]
-  Secret_2fshop_2fapi_2ddb["Secret/api-db<br/>(config)"]
-  Service_2fshop_2fapi["Service/api"]
-  Service_2fshop_2ffrontend["Service/frontend"]
-  Service_2fshop_2fpayments["Service/payments<br/>(external)"]
-  Service_2fshop_2fpostgres["Service/postgres"]
-  Service_2fshop_2frabbitmq["Service/rabbitmq"]
-  Service_2fshop_2fredis["Service/redis"]
-  StatefulSet_2fshop_2fpostgres["StatefulSet/postgres<br/>(database)<br/>docker.io/library/postgres:16"]
-  StatefulSet_2fshop_2frabbitmq["StatefulSet/rabbitmq<br/>(queue)<br/>docker.io/library/rabbitmq:3"]
+  Deployment_2fshop_2fapi("<b>api</b><br/><small>Deployment · backend</small><br/><small>ghcr.io/acme/api:2.1</small>"):::backend
+  ConfigMap_2fshop_2fapi_2dconfig[/"<b>api-config</b><br/><small>ConfigMap · config</small>"/]:::config
+  Secret_2fshop_2fapi_2ddb[/"<b>api-db</b><br/><small>Secret · config</small>"/]:::config
+  Service_2fshop_2fpayments(["<b>payments</b><br/><small>Service · external</small>"]):::external
+  Service_2fshop_2fpostgres["<b>postgres</b><br/><small>Service</small>"]:::plain
+  Service_2fshop_2fredis["<b>redis</b><br/><small>Service</small>"]:::plain
+  HorizontalPodAutoscaler_2fshop_2fapi["<b>api</b><br/><small>HPA</small>"]:::plain
+  Service_2fshop_2fapi["<b>api</b><br/><small>Service</small>"]:::plain
+  StatefulSet_2fshop_2fpostgres[("<b>postgres</b><br/><small>StatefulSet · database</small><br/><small>docker.io/library/postgres:16</small>")]:::database
+  Deployment_2fshop_2fredis[("<b>redis</b><br/><small>Deployment · cache</small><br/><small>docker.io/library/redis:7</small>")]:::cache
+  PersistentVolumeClaim_2fshop_2fdata[("<b>data</b><br/><small>PVC · storage</small>")]:::storage
+  Deployment_2fshop_2fworker("<b>worker</b><br/><small>Deployment · worker</small><br/><small>ghcr.io/acme/worker:2.1</small>"):::worker
+  Service_2fshop_2frabbitmq["<b>rabbitmq</b><br/><small>Service</small>"]:::plain
+  StatefulSet_2fshop_2frabbitmq>"<b>rabbitmq</b><br/><small>StatefulSet · queue</small><br/><small>docker.io/library/rabbitmq:3</small>"]:::queue
+  Ingress_2fshop_2fweb["<b>web</b><br/><small>Ingress</small>"]:::plain
+  Service_2fshop_2ffrontend["<b>frontend</b><br/><small>Service</small>"]:::plain
+  Deployment_2fshop_2ffrontend("<b>frontend</b><br/><small>Deployment · frontend</small><br/><small>docker.io/library/nginx:1.27</small>"):::frontend
+  CronJob_2fshop_2freport[["<b>report</b><br/><small>CronJob · job</small><br/><small>ghcr.io/acme/report:2.1</small>"]]:::job
   Deployment_2fshop_2fapi -->|mounts| ConfigMap_2fshop_2fapi_2dconfig
   Deployment_2fshop_2fapi -->|mounts| Secret_2fshop_2fapi_2ddb
   Deployment_2fshop_2fapi -.->|calls| Service_2fshop_2fpayments
   Deployment_2fshop_2fapi -.->|calls| Service_2fshop_2fpostgres
   Deployment_2fshop_2fapi -.->|calls| Service_2fshop_2fredis
-  Deployment_2fshop_2fworker -.->|calls| Service_2fshop_2frabbitmq
   HorizontalPodAutoscaler_2fshop_2fapi -->|scales| Deployment_2fshop_2fapi
-  Ingress_2fshop_2fweb -->|routes| Service_2fshop_2ffrontend
   Service_2fshop_2fapi -->|selects| Deployment_2fshop_2fapi
-  Service_2fshop_2ffrontend -->|selects| Deployment_2fshop_2ffrontend
   Service_2fshop_2fpostgres -->|selects| StatefulSet_2fshop_2fpostgres
-  Service_2fshop_2frabbitmq -->|selects| StatefulSet_2fshop_2frabbitmq
   Service_2fshop_2fredis -->|selects| Deployment_2fshop_2fredis
   StatefulSet_2fshop_2fpostgres -->|mounts| PersistentVolumeClaim_2fshop_2fdata
+  Deployment_2fshop_2fworker -.->|calls| Service_2fshop_2frabbitmq
+  Service_2fshop_2frabbitmq -->|selects| StatefulSet_2fshop_2frabbitmq
+  Ingress_2fshop_2fweb -->|routes| Service_2fshop_2ffrontend
+  Service_2fshop_2ffrontend -->|selects| Deployment_2fshop_2ffrontend
+  linkStyle 12 stroke:#3d6a99,stroke-width:1.5px,color:#3d6a99
+  linkStyle 6,7,8,11,13 stroke:#7b8794,color:#52606d
+  linkStyle 2,3,4,10 stroke:#3d6a99,stroke-width:1.5px,color:#3d6a99
+  linkStyle 0,1,9 stroke:#b8ad73,color:#6e6330
+  linkStyle 5 stroke:#9a6a24,color:#7a5418
+  classDef entrypoint fill:#dbe7f5,stroke:#3d6a99,color:#1f2933
+  classDef frontend fill:#dbe7f5,stroke:#3d6a99,color:#1f2933
+  classDef backend fill:#dcefe4,stroke:#3b7a57,color:#1f2933
+  classDef worker fill:#f8ead6,stroke:#9a6a24,color:#1f2933
+  classDef job fill:#f8ead6,stroke:#9a6a24,color:#1f2933
+  classDef database fill:#e6e0f2,stroke:#5e4b8b,color:#1f2933
+  classDef cache fill:#f6dfe6,stroke:#94455e,color:#1f2933
+  classDef storage fill:#e9e9e9,stroke:#6b6b6b,color:#1f2933
+  classDef queue fill:#d9eeee,stroke:#2f7373,color:#1f2933
+  classDef config fill:#fbf6dc,stroke:#8f8240,color:#1f2933
+  classDef external fill:#ffffff,stroke:#7b8794,stroke-dasharray:5 3,color:#52606d
+  classDef plain fill:#ffffff,stroke:#a3adb8,color:#52606d
 ```
 
-Solid arrows are read from the specs; dotted arrows are inferred calls. Node ids are built from
+Shapes say what a component is: databases, caches and volumes are cylinders, queues are flags,
+ConfigMaps and Secrets are slanted, external Services are dashed pills, and plain white boxes are
+Services, Ingresses and autoscalers. Solid arrows are read from the specs; dotted arrows are
+inferred calls, and request edges (`routes`, `calls`) are blue. Node ids are built from
 `Kind/namespace/name`. `kubectl topo apps -o mermaid` draws every app, each in its own subgraph.
 
 ## 4. Workloads named `ns:<namespace>`, and how to group them

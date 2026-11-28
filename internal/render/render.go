@@ -3,6 +3,7 @@
 package render
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -123,16 +124,16 @@ func apps(w io.Writer, as []model.App, format string) {
 			appTree(a).print(w)
 		}
 	case "mermaid":
-		fmt.Fprintln(w, "graph LR")
+		// apps stack top to bottom; without "direction LR" mermaid turns each one top to bottom
+		fmt.Fprintln(w, mermaidHead+"graph LR")
 		for _, a := range as {
-			fmt.Fprintf(w, "  subgraph %s [\"%s\"]\n", id(a.Namespace+"/"+a.Name), quote(a.Namespace+"/"+a.Name+" ("+a.Pattern+")"))
+			sg := id(a.Namespace + "/" + a.Name)
+			fmt.Fprintf(w, "  subgraph %s [\"%s\"]\n    direction LR\n", sg, quote(a.Namespace+"/"+a.Name+" ("+a.Pattern+")"))
 			mermaidNodes(w, a, "    ")
-			fmt.Fprintln(w, "  end")
+			fmt.Fprintf(w, "  end\n  style %s fill:none,stroke:#c5ccd4\n", sg) // no fill: readable in light and dark themes
 		}
 		// edges after every subgraph: mermaid puts a node in the first subgraph that mentions it
-		for _, a := range as {
-			mermaidEdges(w, a)
-		}
+		mermaidEdges(w, as)
 	case "dot":
 		fmt.Fprintln(w, "digraph {\n"+dotHead)
 		seen := map[string]bool{} // Graphviz warns on a node in two clusters; a shared ConfigMap stays in its first app
@@ -171,9 +172,9 @@ func app(w io.Writer, a model.App, format string) {
 	case "tree":
 		appTree(a).print(w)
 	case "mermaid":
-		fmt.Fprintln(w, "graph LR")
+		fmt.Fprintln(w, mermaidHead+"graph LR")
 		mermaidNodes(w, a, "  ")
-		mermaidEdges(w, a)
+		mermaidEdges(w, []model.App{a})
 	case "dot":
 		fmt.Fprintf(w, "digraph %s {\n%s\n  label=%s labelloc=t labeljust=l\n", dotQuote(a.Namespace+"/"+a.Name), dotHead, dotQuote(a.Namespace+"/"+a.Name+" ("+a.Pattern+")"))
 		dotNodes(w, a, "  ", map[string]bool{})
@@ -210,27 +211,41 @@ func report(w io.Writer, r compare.Report, format string) {
 		}
 		t.print(w)
 	case "mermaid":
-		// A Report holds only the gaps, so each side shows the gaps present on it.
-		fmt.Fprintln(w, "graph LR")
+		// A Report holds only the gaps. Gap i is row i: A on the left, B on the right, linked by
+		// an invisible edge; the side without it shows a dashed "not in" slot.
+		fmt.Fprintln(w, mermaidHead+"graph LR")
 		for _, side := range []string{"A", "B"} {
 			fmt.Fprintf(w, "  subgraph %s\n", side)
 			for i, g := range r.Gaps {
-				missing, v := compare.MissingInA, g.A
+				kind, v, class := "changed", g.A, "changed"
 				if side == "B" {
-					missing, v = compare.MissingInB, g.B
+					v = g.B
 				}
-				if g.Kind == missing {
-					continue
+				switch g.Kind {
+				case compare.MissingInA:
+					kind, class = "only in B", "only"
+				case compare.MissingInB:
+					kind, class = "only in A", "only"
 				}
-				l := g.Scope + " " + g.Path
+				l := "<b>" + g.Scope + " · " + kind + "</b><br/>" + g.Path
 				if v != "" {
 					l += "<br/>" + v
 				}
-				fmt.Fprintf(w, "    %s%d[\"%s\"]:::gap\n", side, i, quote(l))
+				if g.Kind == compare.MissingInA && side == "A" || g.Kind == compare.MissingInB && side == "B" {
+					l, class = "<b>"+g.Scope+" · not in "+side+"</b><br/>"+g.Path, "absent"
+				}
+				fmt.Fprintf(w, "    %s%d[\"%s\"]:::%s\n", side, i, quote(l), class)
 			}
 			fmt.Fprintln(w, "  end")
 		}
-		fmt.Fprintln(w, "  classDef gap fill:#fdd,stroke:#c00,color:#600")
+		for i := range r.Gaps {
+			fmt.Fprintf(w, "  A%d ~~~ B%d\n", i, i)
+		}
+		fmt.Fprintln(w, `  style A fill:none,stroke:#c5ccd4
+  style B fill:none,stroke:#c5ccd4
+  classDef changed fill:#fdf0cf,stroke:#a8791d,color:#4d3708
+  classDef only fill:#fbe3e1,stroke:#b5443b,color:#5c1d18
+  classDef absent fill:none,stroke:#a3adb8,stroke-dasharray:4 3,color:#7b8794`)
 	case "dot":
 		// top to bottom, so A and B sit side by side; gap i is row i on both sides, held in order by
 		// invisible edges, and the side without it shows a dashed "not in" slot
@@ -284,20 +299,134 @@ func appTree(a model.App) tree {
 	return t
 }
 
+// mermaidHead keeps edges straight, lines wide enough not to break an image, and edge labels on white.
+const mermaidHead = `%%{init: {"flowchart": {"curve": "linear", "wrappingWidth": 400}, "themeVariables": {"edgeLabelBackground": "#ffffff"}}}%%
+`
+
 func mermaidNodes(w io.Writer, a model.App, indent string) {
-	for _, c := range a.Components {
-		fmt.Fprintf(w, "%s%s[\"%s\"]\n", indent, id(c.Key()), quote(label(c, "<br/>")))
+	// nodes in the order the edges name them, unlinked ones last
+	first := map[string]int{}
+	for _, e := range linked(a.Edges) {
+		for _, k := range []string{e.From, e.To} {
+			if _, ok := first[k]; !ok {
+				first[k] = len(first)
+			}
+		}
+	}
+	pos := func(c model.Component) int {
+		if i, ok := first[c.Key()]; ok {
+			return i
+		}
+		return len(first)
+	}
+	cs := slices.Clone(a.Components)
+	slices.SortStableFunc(cs, func(x, y model.Component) int { return pos(x) - pos(y) })
+	for _, c := range cs {
+		shape, class := mermaidShape[c.Role], string(c.Role)
+		if c.Role == "" {
+			class = "plain"
+		}
+		if shape[0] == "" {
+			shape = [2]string{`("`, `")`} // workloads
+		}
+		l := "<b>" + c.Name + "</b><br/><small>" + cmp.Or(shortKind[c.Kind], c.Kind)
+		if c.Role != "" {
+			l += " · " + string(c.Role)
+		}
+		l += "</small>"
+		for _, img := range c.Images {
+			l += "<br/><small>" + img + "</small>"
+		}
+		fmt.Fprintf(w, "%s%s%s%s%s:::%s\n", indent, id(c.Key()), shape[0], quote(l), shape[1], class)
 	}
 }
 
-func mermaidEdges(w io.Writer, a model.App) {
-	for _, e := range a.Edges {
-		arrow := "-->"
-		if e.Inferred {
-			arrow = "-.->"
+// mermaidEdges writes the edges of every app, then colors them by type.
+func mermaidEdges(w io.Writer, as []model.App) {
+	byType := map[model.EdgeType][]string{}
+	n := 0
+	for _, a := range as {
+		for _, e := range linked(a.Edges) {
+			arrow := "-->"
+			if e.Inferred {
+				arrow = "-.->"
+			}
+			fmt.Fprintf(w, "  %s %s|%s| %s\n", id(e.From), arrow, e.Type, id(e.To))
+			byType[e.Type] = append(byType[e.Type], strconv.Itoa(n))
+			n++
 		}
-		fmt.Fprintf(w, "  %s %s|%s| %s\n", id(e.From), arrow, e.Type, id(e.To))
 	}
+	for _, t := range []model.EdgeType{model.EdgeRoutes, model.EdgeSelects, model.EdgeCalls, model.EdgeMounts, model.EdgeScales, model.EdgeAllows} {
+		if len(byType[t]) > 0 {
+			fmt.Fprintf(w, "  linkStyle %s %s\n", strings.Join(byType[t], ","), mermaidEdge[t])
+		}
+	}
+	fmt.Fprintln(w, mermaidClasses)
+}
+
+// linked orders edges by connected group, groups as their first edge comes. Mermaid hands
+// dagre the nodes in edge order, so a group starts side by side and its edges do not cross others.
+func linked(es []model.Edge) []model.Edge {
+	up := map[string]string{}
+	root := func(k string) string {
+		for up[k] != "" {
+			k = up[k]
+		}
+		return k
+	}
+	for _, e := range es {
+		if a, b := root(e.From), root(e.To); a != b {
+			up[b] = a
+		}
+	}
+	first := map[string]int{}
+	for i, e := range es {
+		if _, ok := first[root(e.From)]; !ok {
+			first[root(e.From)] = i
+		}
+	}
+	out := slices.Clone(es)
+	slices.SortStableFunc(out, func(x, y model.Edge) int { return first[root(x.From)] - first[root(y.From)] })
+	return out
+}
+
+// shortKind keeps the widest kinds from widening their boxes.
+var shortKind = map[string]string{"HorizontalPodAutoscaler": "HPA", "PersistentVolumeClaim": "PVC"}
+
+// mermaidShape draws what a component is, as dotRole does; workloads are rounded.
+var mermaidShape = map[model.Role][2]string{
+	model.RoleJob:      {`[["`, `"]]`},
+	model.RoleDatabase: {`[("`, `")]`},
+	model.RoleCache:    {`[("`, `")]`},
+	model.RoleStorage:  {`[("`, `")]`},
+	model.RoleQueue:    {`>"`, `"]`},
+	model.RoleConfig:   {`[/"`, `"/]`},
+	model.RoleExternal: {`(["`, `"])`},
+	"":                 {`["`, `"]`},
+}
+
+// mermaidClasses colors components by role, as dotRole does.
+const mermaidClasses = `  classDef entrypoint fill:#dbe7f5,stroke:#3d6a99,color:#1f2933
+  classDef frontend fill:#dbe7f5,stroke:#3d6a99,color:#1f2933
+  classDef backend fill:#dcefe4,stroke:#3b7a57,color:#1f2933
+  classDef worker fill:#f8ead6,stroke:#9a6a24,color:#1f2933
+  classDef job fill:#f8ead6,stroke:#9a6a24,color:#1f2933
+  classDef database fill:#e6e0f2,stroke:#5e4b8b,color:#1f2933
+  classDef cache fill:#f6dfe6,stroke:#94455e,color:#1f2933
+  classDef storage fill:#e9e9e9,stroke:#6b6b6b,color:#1f2933
+  classDef queue fill:#d9eeee,stroke:#2f7373,color:#1f2933
+  classDef config fill:#fbf6dc,stroke:#8f8240,color:#1f2933
+  classDef external fill:#ffffff,stroke:#7b8794,stroke-dasharray:5 3,color:#52606d
+  classDef plain fill:#ffffff,stroke:#a3adb8,color:#52606d`
+
+// mermaidEdge colors an interaction by type; calls are dotted as they are inferred.
+var mermaidEdge = map[model.EdgeType]string{
+	model.EdgeRoutes:  "stroke:#3d6a99,stroke-width:1.5px,color:#3d6a99",
+	model.EdgeSelects: "stroke:#7b8794,color:#52606d",
+	model.EdgeCalls:   "stroke:#3d6a99,stroke-width:1.5px,color:#3d6a99",
+	model.EdgeMounts:  "stroke:#b8ad73,color:#6e6330",
+	model.EdgeScales:  "stroke:#9a6a24,color:#7a5418",
+	model.EdgeAllows:  "stroke:#3b7a57,color:#3b7a57",
 }
 
 func dotNodes(w io.Writer, a model.App, indent string, seen map[string]bool) {

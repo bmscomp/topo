@@ -1,12 +1,23 @@
+%%{init: {"flowchart": {"curve": "linear", "wrappingWidth": 400}, "themeVariables": {"edgeLabelBackground": "#ffffff"}}}%%
 graph LR
   subgraph A
-    A0["cluster version<br/>v1.31.0"]:::gap
-    A1["image shop/shop/Deployment/api<br/>ghcr.io/acme/api:2.1"]:::gap
-    A2["component shop/shop/Deployment/redis"]:::gap
-    A3["edge shop/shop/Service/redis→Deployment/redis selects"]:::gap
+    A0["<b>cluster · changed</b><br/>version<br/>v1.31.0"]:::changed
+    A1["<b>image · changed</b><br/>shop/shop/Deployment/api<br/>ghcr.io/acme/api:2.1"]:::changed
+    A2["<b>component · only in A</b><br/>shop/shop/Deployment/redis"]:::only
+    A3["<b>edge · only in A</b><br/>shop/shop/Service/redis→Deployment/redis selects"]:::only
   end
   subgraph B
-    B0["cluster version<br/>v1.32.0"]:::gap
-    B1["image shop/shop/Deployment/api<br/>ghcr.io/acme/api:2.2"]:::gap
+    B0["<b>cluster · changed</b><br/>version<br/>v1.32.0"]:::changed
+    B1["<b>image · changed</b><br/>shop/shop/Deployment/api<br/>ghcr.io/acme/api:2.2"]:::changed
+    B2["<b>component · not in B</b><br/>shop/shop/Deployment/redis"]:::absent
+    B3["<b>edge · not in B</b><br/>shop/shop/Service/redis→Deployment/redis selects"]:::absent
   end
-  classDef gap fill:#fdd,stroke:#c00,color:#600
+  A0 ~~~ B0
+  A1 ~~~ B1
+  A2 ~~~ B2
+  A3 ~~~ B3
+  style A fill:none,stroke:#c5ccd4
+  style B fill:none,stroke:#c5ccd4
+  classDef changed fill:#fdf0cf,stroke:#a8791d,color:#4d3708
+  classDef only fill:#fbe3e1,stroke:#b5443b,color:#5c1d18
+  classDef absent fill:none,stroke:#a3adb8,stroke-dasharray:4 3,color:#7b8794
