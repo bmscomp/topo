@@ -1,0 +1,79 @@
+// Package testutil holds helpers shared by tests.
+package testutil
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"testing"
+
+	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
+	"k8s.io/client-go/kubernetes/scheme"
+
+	"github.com/bmscomp/kubectl-topo/internal/collect"
+)
+
+// LoadResources decodes the multi-document manifest at path into Resources.
+func LoadResources(t *testing.T, path string) collect.Resources {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var r collect.Resources
+	rd := utilyaml.NewYAMLReader(bufio.NewReader(f))
+	for {
+		doc, err := rd.Read()
+		if errors.Is(err, io.EOF) {
+			return r
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if len(bytes.TrimSpace(doc)) == 0 {
+			continue
+		}
+		obj, _, err := scheme.Codecs.UniversalDeserializer().Decode(doc, nil, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		switch o := obj.(type) {
+		case *corev1.Node:
+			r.Nodes = append(r.Nodes, *o)
+		case *corev1.Namespace:
+			r.Namespaces = append(r.Namespaces, *o)
+		case *appsv1.Deployment:
+			r.Deployments = append(r.Deployments, *o)
+		case *appsv1.StatefulSet:
+			r.StatefulSets = append(r.StatefulSets, *o)
+		case *appsv1.DaemonSet:
+			r.DaemonSets = append(r.DaemonSets, *o)
+		case *batchv1.CronJob:
+			r.CronJobs = append(r.CronJobs, *o)
+		case *batchv1.Job:
+			r.Jobs = append(r.Jobs, *o)
+		case *corev1.Service:
+			r.Services = append(r.Services, *o)
+		case *networkingv1.Ingress:
+			r.Ingresses = append(r.Ingresses, *o)
+		case *corev1.ConfigMap:
+			r.ConfigMaps = append(r.ConfigMaps, *o)
+		case *corev1.PersistentVolumeClaim:
+			r.PVCs = append(r.PVCs, *o)
+		case *autoscalingv2.HorizontalPodAutoscaler:
+			r.HPAs = append(r.HPAs, *o)
+		case *networkingv1.NetworkPolicy:
+			r.NetworkPolicies = append(r.NetworkPolicies, *o)
+		default:
+			t.Fatalf("%s: unsupported object %T", path, obj)
+		}
+	}
+}
