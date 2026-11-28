@@ -153,6 +153,53 @@ func TestCompareSnapshotFiles(t *testing.T) {
 	}
 }
 
+// writeShop writes the shop Snapshot, its one app changed by edit, to a temp JSON file.
+func writeShop(t *testing.T, edit func(*model.App)) string {
+	s := topo.Build(testutil.LoadResources(t, shopYAML), config.Default())
+	edit(&s.Apps[0])
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeFile(t, "snapshot.json", string(b))
+}
+
+// worker returns the worker component of the shop app.
+func worker(app *model.App) *model.Component {
+	return &app.Components[slices.IndexFunc(app.Components, func(c model.Component) bool { return c.Name == "worker" })]
+}
+
+func newWorkerTag(app *model.App) { worker(app).Images = []string{"ghcr.io/acme/worker:2.2"} }
+
+func TestCompareFlagsMakeIso(t *testing.T) {
+	a := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
+	for flag, edit := range map[string]func(*model.App){
+		"--ignore-tags":     newWorkerTag,
+		"--ignore-replicas": func(app *model.App) { worker(app).Replicas = 4 },
+		"--match-by-name":   func(app *model.App) { app.Namespace = "shop-staging" },
+	} {
+		b := writeShop(t, edit)
+		if _, err := run(t, noClient(t), "compare", a, b); !errors.Is(err, ErrNotIso) {
+			t.Errorf("%s: without the flag err = %v, want ErrNotIso", flag, err)
+		}
+		if out, err := run(t, noClient(t), "compare", a, b, flag); err != nil {
+			t.Errorf("%s: err = %v, want iso\n%s", flag, err, out)
+		}
+	}
+}
+
+func TestCompareFlagOverridesConfig(t *testing.T) {
+	a := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
+	b := writeShop(t, newWorkerTag)
+	cfg := writeFile(t, "config.yaml", "compare:\n  ignoreTags: true\n")
+	if _, err := run(t, noClient(t), "--config", cfg, "compare", a, b); err != nil {
+		t.Errorf("config ignoreTags: err = %v, want iso", err)
+	}
+	if _, err := run(t, noClient(t), "--config", cfg, "compare", a, b, "--ignore-tags=false"); !errors.Is(err, ErrNotIso) {
+		t.Errorf("--ignore-tags=false over config ignoreTags: err = %v, want ErrNotIso", err)
+	}
+}
+
 func TestCompareFileAndContext(t *testing.T) {
 	a := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
 	var contexts []string

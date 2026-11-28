@@ -1,0 +1,97 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/cli-runtime/pkg/genericiooptions"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
+
+	"github.com/bmscomp/kubectl-topo/internal/testutil"
+)
+
+const (
+	shopYAML      = "../../testdata/shop.yaml"
+	unlabeledYAML = "../../testdata/unlabeled.yaml"
+)
+
+// runMain runs kubectl-topo args with clients from newClient and returns the exit code, stdout and stderr.
+func runMain(t *testing.T, newClient func(string) (kubernetes.Interface, error), args ...string) (int, string, string) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // keeps the user's own config out of the tests
+	t.Setenv("KUBECONFIG", os.DevNull)       // and the user's kubeconfig
+	streams, _, out, errOut := genericiooptions.NewTestIOStreams()
+	code := run(args, streams, newClient)
+	return code, out.String(), errOut.String()
+}
+
+// snapshotFile writes the snapshot of a cluster holding the manifests to a temp file.
+func snapshotFile(t *testing.T, manifests ...string) string {
+	t.Helper()
+	var objs []runtime.Object
+	for _, p := range manifests {
+		objs = append(objs, testutil.LoadObjects(t, p)...)
+	}
+	code, out, errOut := runMain(t, func(string) (kubernetes.Interface, error) { return fake.NewClientset(objs...), nil }, "snapshot")
+	if code != 0 {
+		t.Fatalf("snapshot: exit %d: %s", code, errOut)
+	}
+	path := filepath.Join(t.TempDir(), "snapshot.json")
+	if err := os.WriteFile(path, []byte(out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestExitCodes(t *testing.T) {
+	shop := snapshotFile(t, shopYAML)
+	both := snapshotFile(t, shopYAML, unlabeledYAML) // has the misc app shop lacks
+	noClient := func(name string) (kubernetes.Interface, error) {
+		t.Errorf("newClient(%q) called", name)
+		return nil, errors.New("no cluster")
+	}
+	for _, tc := range []struct {
+		name      string
+		newClient func(string) (kubernetes.Interface, error)
+		args      []string
+		code      int
+	}{
+		{"iso", noClient, []string{"compare", shop, shop}, 0},
+		{"not iso", noClient, []string{"compare", shop, both}, 1},
+		{"nonexistent context", nil, []string{"compare", shop, "nope"}, 2},
+		{"bad flag", nil, []string{"apps", "--bogus"}, 2},
+	} {
+		code, _, errOut := runMain(t, tc.newClient, tc.args...)
+		if code != tc.code {
+			t.Errorf("%s: exit %d, want %d; stderr: %s", tc.name, code, tc.code, errOut)
+		}
+		if got := strings.HasPrefix(errOut, "Error: "); got != (tc.code == 2) {
+			t.Errorf("%s: stderr %q, want an Error: line only on exit 2", tc.name, errOut)
+		}
+	}
+}
+
+func TestForbiddenKindWarnsAndExitsZero(t *testing.T) {
+	cs := fake.NewClientset(testutil.LoadObjects(t, shopYAML)...)
+	cs.PrependReactor("list", "ingresses", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Group: "networking.k8s.io", Resource: "ingresses"}, "", errors.New("rbac"))
+	})
+	code, out, errOut := runMain(t, func(string) (kubernetes.Interface, error) { return cs, nil }, "apps")
+	if code != 0 {
+		t.Errorf("exit %d, want 0; stderr: %s", code, errOut)
+	}
+	if !strings.Contains(out, "shop") {
+		t.Errorf("stdout lacks the shop app:\n%s", out)
+	}
+	if !strings.HasPrefix(errOut, "Warning: ") || !strings.Contains(errOut, "ingresses") {
+		t.Errorf("stderr = %q, want a Warning: about ingresses", errOut)
+	}
+}
