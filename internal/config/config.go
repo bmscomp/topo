@@ -1,0 +1,89 @@
+// Package config loads the kubectl-topo config file over built-in defaults.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/bmscomp/kubectl-topo/internal/model"
+)
+
+type Config struct {
+	GroupBy           []string                `json:"groupBy"` // ordered label/annotation keys
+	ExcludeNamespaces []string                `json:"excludeNamespaces"`
+	RolePatterns      map[model.Role][]string `json:"rolePatterns"` // role → image regexes
+	InferCalls        bool                    `json:"inferCalls"`
+	Output            string                  `json:"output"`
+	Compare           CompareOptions          `json:"compare"`
+}
+
+type CompareOptions struct {
+	IgnoreTags     bool     `json:"ignoreTags"`
+	IgnoreReplicas bool     `json:"ignoreReplicas"`
+	MatchByName    bool     `json:"matchByName"`
+	IgnoreKinds    []string `json:"ignoreKinds"`
+}
+
+// Default returns a fresh copy of the built-in configuration.
+func Default() Config {
+	return Config{
+		GroupBy: []string{
+			"app.kubernetes.io/part-of",
+			"meta.helm.sh/release-name",
+			"app.kubernetes.io/instance",
+			"app.kubernetes.io/name",
+			"app",
+		},
+		ExcludeNamespaces: []string{"kube-system", "kube-public", "kube-node-lease"},
+		RolePatterns: map[model.Role][]string{
+			model.RoleDatabase: {"postgres|mysql|mariadb|mongo|cassandra|cockroach"},
+			model.RoleCache:    {"redis|memcached|valkey"},
+			model.RoleQueue:    {"kafka|rabbitmq|nats|pulsar|activemq"},
+			model.RoleFrontend: {"nginx|httpd|envoy|traefik|haproxy"}, // only applied to exposed workloads
+		},
+		InferCalls: true,
+		Output:     "table",
+	}
+}
+
+// Load reads path (or the default location when path is "") over Default().
+// A missing file is not an error.
+func Load(path string) (Config, error) {
+	cfg := Default()
+	if path == "" {
+		path = defaultPath()
+		if path == "" {
+			return cfg, nil
+		}
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return cfg, nil
+	}
+	if err != nil {
+		return Config{}, fmt.Errorf("read config %s: %w", path, err)
+	}
+	// Unmarshalling over the defaults keeps every field the file does not set.
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	return cfg, nil
+}
+
+// defaultPath is $XDG_CONFIG_HOME/kubectl-topo/config.yaml, else ~/.config/kubectl-topo/config.yaml.
+func defaultPath() string {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(home, ".config")
+	}
+	return filepath.Join(dir, "kubectl-topo", "config.yaml")
+}
