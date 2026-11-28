@@ -6,6 +6,12 @@ all of them. It also compares two clusters and tells you whether they are iso, l
 
 It is read-only. It only lists resources and never reads Secrets.
 
+## Documentation
+
+- [Overview](docs/overview.md): the problem topo solves, the model it builds and where that model stops
+- [Guide](docs/guide.md): how to get good results on your own clusters
+- [Examples](docs/examples.md): seven tasks with real output, from a first look at a cluster to a CI gate
+
 - [Install](#install) · [Quick start](#quick-start) · [Example output](#example-output) ·
   [Commands](#commands) · [Compare](#compare) · [Configuration](#configuration) · [RBAC](#rbac) ·
   [Testing](#testing) · [Development](#development)
