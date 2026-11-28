@@ -179,10 +179,18 @@ kubectl create rolebinding kubectl-topo-reader -n shop --clusterrole=kubectl-top
 A kind you may not list is skipped with a warning on stderr, and the rest is still shown
 (exit `0`). With a RoleBinding only, nodes and namespaces are skipped that way.
 
+## Testing
+
+```sh
+make test                         # unit tests: go vet and go test, no cluster needed
+make integration                  # the binary against a kind cluster it creates and deletes; needs Docker, kind and kubectl
+```
+
+`make integration` never reads your kubeconfig. Set `TOPO_IT_KEEP=1` to keep its `topo-it` cluster for debugging.
+
 ## Development
 
 ```sh
-make test                         # go vet and go test, no cluster needed
 make build                        # ./kubectl-topo
 make release VERSION=v0.1.0       # dist/kubectl-topo_<os>_<arch>.tar.gz for darwin, linux, windows x amd64, arm64
 ```

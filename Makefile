@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PLATFORMS := darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64
 
-.PHONY: build test release
+.PHONY: build test integration release
 
 build:
 	go build -ldflags '$(LDFLAGS)' -o kubectl-topo ./cmd/kubectl-topo
@@ -10,6 +10,10 @@ build:
 test:
 	go vet ./...
 	go test ./...
+
+# integration runs test/integration against a kind cluster it creates and deletes; needs docker, kind and kubectl.
+integration:
+	go test -tags integration -count=1 -timeout 15m ./test/integration/
 
 # release writes dist/kubectl-topo_<os>_<arch>.tar.gz and prints the sha256 of each for .krew.yaml.
 release:
