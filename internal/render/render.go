@@ -127,8 +127,12 @@ func apps(w io.Writer, as []model.App, format string) {
 		fmt.Fprintln(w, "graph LR")
 		for _, a := range as {
 			fmt.Fprintf(w, "  subgraph %s [\"%s/%s (%s)\"]\n", id(a.Namespace+"/"+a.Name), a.Namespace, a.Name, a.Pattern)
-			appMermaid(w, a, "    ")
+			mermaidNodes(w, a, "    ")
 			fmt.Fprintln(w, "  end")
+		}
+		// edges after every subgraph: mermaid puts a node in the first subgraph that mentions it
+		for _, a := range as {
+			mermaidEdges(w, a)
 		}
 	}
 }
@@ -154,7 +158,8 @@ func app(w io.Writer, a model.App, format string) {
 		appTree(a).print(w)
 	case "mermaid":
 		fmt.Fprintln(w, "graph LR")
-		appMermaid(w, a, "  ")
+		mermaidNodes(w, a, "  ")
+		mermaidEdges(w, a)
 	}
 }
 
@@ -225,16 +230,19 @@ func appTree(a model.App) tree {
 	return t
 }
 
-func appMermaid(w io.Writer, a model.App, indent string) {
+func mermaidNodes(w io.Writer, a model.App, indent string) {
 	for _, c := range a.Components {
 		fmt.Fprintf(w, "%s%s[\"%s\"]\n", indent, id(c.Key()), label(c, "<br/>"))
 	}
+}
+
+func mermaidEdges(w io.Writer, a model.App) {
 	for _, e := range a.Edges {
 		arrow := "-->"
 		if e.Inferred {
 			arrow = "-.->"
 		}
-		fmt.Fprintf(w, "%s%s %s|%s| %s\n", indent, id(e.From), arrow, e.Type, id(e.To))
+		fmt.Fprintf(w, "  %s %s|%s| %s\n", id(e.From), arrow, e.Type, id(e.To))
 	}
 }
 
