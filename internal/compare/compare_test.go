@@ -80,27 +80,50 @@ func TestDiffPatternChange(t *testing.T) {
 	}
 }
 
-// shopIn loads the shop fixture with every object moved to namespace ns.
-func shopIn(t *testing.T, ns string) collect.Resources {
-	data, err := os.ReadFile(shopYAML)
+// loadIn loads a fixture with every object of namespace from moved to namespace ns.
+func loadIn(t *testing.T, fixture, from, ns string) collect.Resources {
+	data, err := os.ReadFile(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "shop.yaml")
-	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "namespace: shop\n", "namespace: "+ns+"\n")), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), filepath.Base(fixture))
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "namespace: "+from+"\n", "namespace: "+ns+"\n")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return testutil.LoadResources(t, path)
 }
 
 func TestDiffMatchByName(t *testing.T) {
-	a, b := build(shopIn(t, "shop-prod")), build(shopIn(t, "shop-staging"))
+	a, b := build(loadIn(t, shopYAML, "shop", "shop-prod")), build(loadIn(t, shopYAML, "shop", "shop-staging"))
 	r := Diff(a, b, config.CompareOptions{})
 	if r.Iso || !hasGap(r, Gap{Scope: "app", Path: "shop-prod/shop", Kind: MissingInB}) || !hasGap(r, Gap{Scope: "app", Path: "shop-staging/shop", Kind: MissingInA}) {
 		t.Errorf("without MatchByName: iso = %v, gaps = %+v; want both apps missing", r.Iso, r.Gaps)
 	}
 	if r := Diff(a, b, config.CompareOptions{MatchByName: true}); !r.Iso || len(r.Gaps) != 0 {
 		t.Errorf("MatchByName: iso = %v, gaps = %+v; want iso", r.Iso, r.Gaps)
+	}
+	// Unlabeled workloads form app "ns:<namespace>", which must match across namespaces too.
+	const unlabeled = "../../testdata/unlabeled.yaml"
+	a, b = build(loadIn(t, unlabeled, "misc", "shop-prod")), build(loadIn(t, unlabeled, "misc", "shop-staging"))
+	if r := Diff(a, b, config.CompareOptions{MatchByName: true}); !r.Iso || len(r.Gaps) != 0 {
+		t.Errorf("MatchByName unlabeled: iso = %v, gaps = %+v; want iso", r.Iso, r.Gaps)
+	}
+}
+
+func TestDiffMatchByNameRepeatedName(t *testing.T) {
+	redis := func(ns, image string) model.App {
+		return model.App{Namespace: ns, Name: "redis", Components: []model.Component{{Kind: "Deployment", Name: "redis", Namespace: ns, Images: []string{image}}}}
+	}
+	o := config.CompareOptions{MatchByName: true}
+	a := model.Snapshot{Apps: []model.App{redis("team-a", "redis:6"), redis("team-b", "redis:7")}}
+	b := model.Snapshot{Apps: []model.App{redis("team-a", "redis:5"), redis("team-b", "redis:7")}}
+	want := Gap{Scope: "image", Path: "team-a/redis/Deployment/redis", Kind: Changed, A: "redis:6", B: "redis:5"}
+	if r := Diff(a, b, o); r.Iso || !slices.Equal(r.Gaps, []Gap{want}) {
+		t.Errorf("iso = %v, gaps = %+v; want not iso, [%+v]", r.Iso, r.Gaps, want)
+	}
+	b.Apps = b.Apps[:1]
+	if r := Diff(a, b, o); r.Iso || !hasGap(r, Gap{Scope: "app", Path: "team-b/redis", Kind: MissingInB}) {
+		t.Errorf("iso = %v, gaps = %+v; want team-b/redis missing_in_b", r.Iso, r.Gaps)
 	}
 }
 
@@ -128,8 +151,11 @@ func TestDiffIgnoreKinds(t *testing.T) {
 func TestDiffReplicas(t *testing.T) {
 	b := build(shop(t))
 	for i, c := range b.Apps[0].Components {
-		if c.Key() == "Deployment/shop/worker" {
+		switch c.Key() {
+		case "Deployment/shop/worker":
 			b.Apps[0].Components[i].Replicas = 5
+		case "Deployment/shop/api": // scaled by an HPA, so its replicas are not a gap
+			b.Apps[0].Components[i].Replicas = 4
 		}
 	}
 	r := Diff(build(shop(t)), b, config.CompareOptions{})

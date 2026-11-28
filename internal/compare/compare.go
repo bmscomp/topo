@@ -55,6 +55,14 @@ func Diff(a, b model.Snapshot, o config.CompareOptions) Report {
 func (r *Report) diffApp(k string, x, y model.App, o config.CompareOptions) {
 	r.changed("pattern", k, x.Pattern, y.Pattern)
 	ca, cb := components(x, o.IgnoreKinds), components(y, o.IgnoreKinds)
+	// An HPA writes its target's replicas; the HPA and its scales edge are compared instead.
+	scaled := map[string]bool{}
+	for _, e := range slices.Concat(x.Edges, y.Edges) {
+		if e.Type == model.EdgeScales {
+			to, _ := short(e.To)
+			scaled[to] = true
+		}
+	}
 	for _, ck := range union(ca, cb) {
 		c, inA := ca[ck]
 		d, inB := cb[ck]
@@ -67,7 +75,7 @@ func (r *Report) diffApp(k string, x, y model.App, o config.CompareOptions) {
 		}) {
 			r.add(Gap{Scope: "image", Path: p, Kind: Changed, A: strings.Join(c.Images, ","), B: strings.Join(d.Images, ",")})
 		}
-		if !o.IgnoreReplicas {
+		if !o.IgnoreReplicas && !scaled[ck] {
 			r.changed("replicas", p, strconv.Itoa(int(c.Replicas)), strconv.Itoa(int(d.Replicas)))
 		}
 	}
@@ -105,14 +113,25 @@ func union[V any](a, b map[string]V) []string {
 	return slices.Compact(ks)
 }
 
-// apps keys apps by "namespace/name", or by name alone with matchByName.
-// shortcut: with matchByName, same-named apps from two namespaces of one snapshot collapse to the last, upgrade if one cluster runs an app twice.
+// apps keys apps by "namespace/name". With matchByName the key is the name alone
+// ("ns:" for unlabeled "ns:<namespace>" apps), unless that name repeats in s:
+// then it keeps "namespace/name" so no app is dropped.
 func apps(s model.Snapshot, matchByName bool) map[string]model.App {
+	name := func(a model.App) string {
+		if strings.HasPrefix(a.Name, "ns:") {
+			return "ns:"
+		}
+		return a.Name
+	}
+	count := map[string]int{}
+	for _, a := range s.Apps {
+		count[name(a)]++
+	}
 	m := map[string]model.App{}
 	for _, a := range s.Apps {
 		k := a.Namespace + "/" + a.Name
-		if matchByName {
-			k = a.Name
+		if matchByName && count[name(a)] == 1 {
+			k = name(a)
 		}
 		m[k] = a
 	}
