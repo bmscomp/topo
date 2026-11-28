@@ -10,7 +10,7 @@ import (
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/bmscomp/kubectl-topo/internal/cli"
+	"github.com/bmscomp/topo/internal/cli"
 )
 
 var version = "dev" // set with -ldflags "-X main.version=..."; go install leaves it, so main reads the module version

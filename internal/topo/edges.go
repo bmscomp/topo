@@ -10,9 +10,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 
-	"github.com/bmscomp/kubectl-topo/internal/collect"
-	"github.com/bmscomp/kubectl-topo/internal/config"
-	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/topo/internal/collect"
+	"github.com/bmscomp/topo/internal/config"
+	"github.com/bmscomp/topo/internal/model"
 )
 
 // Edges returns the interactions that start at a component of app,

@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/bmscomp/kubectl-topo/internal/render"
+	"github.com/bmscomp/topo/internal/render"
 )
 
 func (o *root) appsCmd() *cobra.Command {

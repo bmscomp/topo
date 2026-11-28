@@ -1,4 +1,4 @@
-module github.com/bmscomp/kubectl-topo
+module github.com/bmscomp/topo
 
 go 1.27.4
 

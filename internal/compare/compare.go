@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/bmscomp/kubectl-topo/internal/config"
-	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/topo/internal/config"
+	"github.com/bmscomp/topo/internal/model"
 )
 
 type GapKind string

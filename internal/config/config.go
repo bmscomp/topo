@@ -11,7 +11,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/topo/internal/model"
 )
 
 type Config struct {

@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/bmscomp/kubectl-topo/internal/model"
-	"github.com/bmscomp/kubectl-topo/internal/render"
+	"github.com/bmscomp/topo/internal/model"
+	"github.com/bmscomp/topo/internal/render"
 )
 
 func (o *root) appCmd() *cobra.Command {

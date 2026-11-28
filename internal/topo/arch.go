@@ -4,8 +4,8 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/bmscomp/kubectl-topo/internal/config"
-	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/topo/internal/config"
+	"github.com/bmscomp/topo/internal/model"
 )
 
 // isWorkload reports whether kind runs pods: every kind but the others GroupApps adds,

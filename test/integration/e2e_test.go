@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bmscomp/kubectl-topo/internal/compare"
-	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/topo/internal/compare"
+	"github.com/bmscomp/topo/internal/model"
 )
 
 const (

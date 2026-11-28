@@ -14,8 +14,8 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/bmscomp/kubectl-topo/internal/compare"
-	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/topo/internal/compare"
+	"github.com/bmscomp/topo/internal/model"
 )
 
 var formats = []string{"table", "tree", "json", "yaml", "mermaid"}

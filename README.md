@@ -17,7 +17,7 @@ kubectl krew install --manifest=.krew.yaml
 From source (Go 1.27.4+), put the `kubectl-topo` binary anywhere on your `PATH`:
 
 ```sh
-go install github.com/bmscomp/kubectl-topo/cmd/kubectl-topo@latest
+go install github.com/bmscomp/topo/cmd/kubectl-topo@latest
 # or
 make build && mv kubectl-topo /usr/local/bin/
 ```

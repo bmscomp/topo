@@ -11,11 +11,11 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	"github.com/bmscomp/kubectl-topo/internal/collect"
-	"github.com/bmscomp/kubectl-topo/internal/config"
-	"github.com/bmscomp/kubectl-topo/internal/model"
-	"github.com/bmscomp/kubectl-topo/internal/testutil"
-	"github.com/bmscomp/kubectl-topo/internal/topo"
+	"github.com/bmscomp/topo/internal/collect"
+	"github.com/bmscomp/topo/internal/config"
+	"github.com/bmscomp/topo/internal/model"
+	"github.com/bmscomp/topo/internal/testutil"
+	"github.com/bmscomp/topo/internal/topo"
 )
 
 const shopYAML = "../../testdata/shop.yaml"

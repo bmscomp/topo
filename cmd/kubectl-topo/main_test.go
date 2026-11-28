@@ -15,7 +15,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/bmscomp/kubectl-topo/internal/testutil"
+	"github.com/bmscomp/topo/internal/testutil"
 )
 
 const (

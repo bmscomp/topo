@@ -13,10 +13,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/bmscomp/kubectl-topo/internal/compare"
-	"github.com/bmscomp/kubectl-topo/internal/config"
-	"github.com/bmscomp/kubectl-topo/internal/model"
-	"github.com/bmscomp/kubectl-topo/internal/render"
+	"github.com/bmscomp/topo/internal/compare"
+	"github.com/bmscomp/topo/internal/config"
+	"github.com/bmscomp/topo/internal/model"
+	"github.com/bmscomp/topo/internal/render"
 )
 
 func (o *root) compareCmd() *cobra.Command {

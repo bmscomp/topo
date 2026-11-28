@@ -18,7 +18,7 @@ import (
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"k8s.io/client-go/kubernetes/scheme"
 
-	"github.com/bmscomp/kubectl-topo/internal/collect"
+	"github.com/bmscomp/topo/internal/collect"
 )
 
 // LoadObjects decodes the multi-document manifest at path.

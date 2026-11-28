@@ -12,10 +12,10 @@ import (
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/bmscomp/kubectl-topo/internal/collect"
-	"github.com/bmscomp/kubectl-topo/internal/config"
-	"github.com/bmscomp/kubectl-topo/internal/model"
-	"github.com/bmscomp/kubectl-topo/internal/topo"
+	"github.com/bmscomp/topo/internal/collect"
+	"github.com/bmscomp/topo/internal/config"
+	"github.com/bmscomp/topo/internal/model"
+	"github.com/bmscomp/topo/internal/topo"
 )
 
 // ErrNotIso is what compare returns when the two sides are not iso; main exits 1 on it.

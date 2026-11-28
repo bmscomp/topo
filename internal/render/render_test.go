@@ -12,11 +12,11 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 
-	"github.com/bmscomp/kubectl-topo/internal/compare"
-	"github.com/bmscomp/kubectl-topo/internal/config"
-	"github.com/bmscomp/kubectl-topo/internal/model"
-	"github.com/bmscomp/kubectl-topo/internal/testutil"
-	"github.com/bmscomp/kubectl-topo/internal/topo"
+	"github.com/bmscomp/topo/internal/compare"
+	"github.com/bmscomp/topo/internal/config"
+	"github.com/bmscomp/topo/internal/model"
+	"github.com/bmscomp/topo/internal/testutil"
+	"github.com/bmscomp/topo/internal/topo"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
