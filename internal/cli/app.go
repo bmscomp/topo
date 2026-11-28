@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/bmscomp/topo/internal/model"
-	"github.com/bmscomp/topo/internal/render"
 )
 
 func (o *root) appCmd() *cobra.Command {
@@ -37,7 +36,7 @@ func (o *root) appCmd() *cobra.Command {
 				slices.Sort(names)
 				return fmt.Errorf("app %q not found; available: %s", args[0], strings.Join(slices.Compact(names), ", "))
 			case 1:
-				return render.Render(o.streams.Out, found[0], format)
+				return o.render(found[0], format)
 			}
 			return fmt.Errorf("app %q is in %d namespaces; pick one with -n", args[0], len(found))
 		},

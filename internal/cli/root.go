@@ -2,10 +2,12 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
@@ -15,11 +17,16 @@ import (
 	"github.com/bmscomp/topo/internal/collect"
 	"github.com/bmscomp/topo/internal/config"
 	"github.com/bmscomp/topo/internal/model"
+	"github.com/bmscomp/topo/internal/render"
 	"github.com/bmscomp/topo/internal/topo"
+	"github.com/bmscomp/topo/internal/watermark"
 )
 
 // ErrNotIso is what compare returns when the two sides are not iso; main exits 1 on it.
 var ErrNotIso = errors.New("not iso")
+
+// ErrNotVerified is what verify returns when a file is unsigned or modified; main exits 1 on it.
+var ErrNotVerified = errors.New("not verified")
 
 type root struct {
 	streams    genericiooptions.IOStreams
@@ -56,8 +63,24 @@ func NewRoot(streams genericiooptions.IOStreams, newClient func(context string) 
 	cmd.PersistentFlags().StringVarP(&o.output, "output", "o", "", "output format: table|tree|json|yaml|mermaid (default: the config's output, else table)")
 	cmd.PersistentFlags().StringVar(&o.configPath, "config", "", "config file (default $XDG_CONFIG_HOME/kubectl-topo/config.yaml)")
 	cmd.Flags().Bool("version", false, "version for kubectl topo") // cobra's default takes -v, kubectl's verbosity habit
-	cmd.AddCommand(o.clusterCmd(), o.appsCmd(), o.appCmd(), o.snapshotCmd(), o.compareCmd())
+	cmd.AddCommand(o.clusterCmd(), o.appsCmd(), o.appCmd(), o.snapshotCmd(), o.compareCmd(), o.verifyCmd())
 	return cmd
+}
+
+// render writes v in format to stdout, watermarked unless stdout is a terminal,
+// where trailing whitespace could wrap into a visible blank line.
+func (o *root) render(v any, format string) error {
+	if f, ok := o.streams.Out.(*os.File); ok {
+		if st, err := f.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
+			return render.Render(f, v, format)
+		}
+	}
+	var b bytes.Buffer
+	if err := render.Render(&b, v, format); err != nil {
+		return err
+	}
+	_, err := o.streams.Out.Write(watermark.Sign(b.Bytes()))
+	return err
 }
 
 // load reads the config and returns it with the output format: -o, else the config's.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -54,6 +55,14 @@ func snapshotFile(t *testing.T, manifests ...string) string {
 func TestExitCodes(t *testing.T) {
 	shop := snapshotFile(t, shopYAML)
 	both := snapshotFile(t, shopYAML, unlabeledYAML) // has the misc app shop lacks
+	b, err := os.ReadFile(shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := filepath.Join(t.TempDir(), "edited.json") // a replica count changed by hand
+	if err := os.WriteFile(edited, bytes.Replace(b, []byte(`"replicas": 3`), []byte(`"replicas": 4`), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	noClient := func(name string) (kubernetes.Interface, error) {
 		t.Errorf("newClient(%q) called", name)
 		return nil, errors.New("no cluster")
@@ -68,6 +77,10 @@ func TestExitCodes(t *testing.T) {
 		{"not iso", noClient, []string{"compare", shop, both}, 1},
 		{"nonexistent context", nil, []string{"compare", shop, "nope"}, 2},
 		{"bad flag", nil, []string{"apps", "--bogus"}, 2},
+		{"verify unchanged", noClient, []string{"verify", shop, both}, 0},
+		{"verify edited", noClient, []string{"verify", shop, edited}, 1},
+		{"verify missing file", noClient, []string{"verify", "nope.json"}, 2},
+		{"compare edited snapshot", noClient, []string{"compare", edited, shop}, 2},
 	} {
 		code, _, errOut := runMain(t, tc.newClient, tc.args...)
 		if code != tc.code {

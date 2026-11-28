@@ -2,8 +2,6 @@ package cli
 
 import (
 	"github.com/spf13/cobra"
-
-	"github.com/bmscomp/topo/internal/render"
 )
 
 func (o *root) appsCmd() *cobra.Command {
@@ -20,7 +18,7 @@ func (o *root) appsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return render.Render(o.streams.Out, s.Apps, format)
+			return o.render(s.Apps, format)
 		},
 	}
 	cmd.Flags().BoolVarP(&all, "all-namespaces", "A", false, "all namespaces (the default)")

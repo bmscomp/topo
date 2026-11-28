@@ -2,8 +2,6 @@ package cli
 
 import (
 	"github.com/spf13/cobra"
-
-	"github.com/bmscomp/topo/internal/render"
 )
 
 func (o *root) snapshotCmd() *cobra.Command {
@@ -16,7 +14,7 @@ func (o *root) snapshotCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return render.Render(o.streams.Out, s, "json") // always JSON: it is what compare reads
+			return o.render(s, "json") // always JSON: it is what compare reads
 		},
 	}
 }

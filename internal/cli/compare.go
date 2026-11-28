@@ -16,7 +16,7 @@ import (
 	"github.com/bmscomp/topo/internal/compare"
 	"github.com/bmscomp/topo/internal/config"
 	"github.com/bmscomp/topo/internal/model"
-	"github.com/bmscomp/topo/internal/render"
+	"github.com/bmscomp/topo/internal/watermark"
 )
 
 func (o *root) compareCmd() *cobra.Command {
@@ -42,7 +42,7 @@ func (o *root) compareCmd() *cobra.Command {
 				}
 			}
 			r := compare.Diff(sides[0], sides[1], opts)
-			if err := render.Render(o.streams.Out, r, format); err != nil {
+			if err := o.render(r, format); err != nil {
 				return err
 			}
 			if !r.Iso {
@@ -71,6 +71,10 @@ func (o *root) side(ctx context.Context, cfg config.Config, arg string) (model.S
 	}
 	b, err := os.ReadFile(arg)
 	if err != nil {
+		return model.Snapshot{}, err
+	}
+	// a file without a watermark still loads: snapshots from older topo versions, or stripped by an editor
+	if err := watermark.Verify(b); errors.Is(err, watermark.ErrModified) {
 		return model.Snapshot{}, err
 	}
 	// strict decode: an app or compare JSON, or any other object, must not load as an empty Snapshot
