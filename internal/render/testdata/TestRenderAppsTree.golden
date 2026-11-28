@@ -1,0 +1,35 @@
+misc/ns:misc (monolith)
+└── Deployment/lonely (worker) docker.io/library/busybox:1.36
+shop/shop (event-driven)
+├── ConfigMap/api-config (config)
+├── CronJob/report (job) ghcr.io/acme/report:2.1
+├── Deployment/api (backend) ghcr.io/acme/api:2.1
+│   ├── mounts → ConfigMap/api-config
+│   ├── mounts → Secret/api-db
+│   ├── calls (inferred) → Service/payments
+│   ├── calls (inferred) → Service/postgres
+│   └── calls (inferred) → Service/redis
+├── Deployment/frontend (frontend) docker.io/library/nginx:1.27
+├── Deployment/redis (cache) docker.io/library/redis:7
+├── Deployment/worker (worker) ghcr.io/acme/worker:2.1
+│   └── calls (inferred) → Service/rabbitmq
+├── HorizontalPodAutoscaler/api
+│   └── scales → Deployment/api
+├── Ingress/web
+│   └── routes → Service/frontend
+├── PersistentVolumeClaim/data (storage)
+├── Secret/api-db (config)
+├── Service/api
+│   └── selects → Deployment/api
+├── Service/frontend
+│   └── selects → Deployment/frontend
+├── Service/payments (external)
+├── Service/postgres
+│   └── selects → StatefulSet/postgres
+├── Service/rabbitmq
+│   └── selects → StatefulSet/rabbitmq
+├── Service/redis
+│   └── selects → Deployment/redis
+├── StatefulSet/postgres (database) docker.io/library/postgres:16
+│   └── mounts → PersistentVolumeClaim/data
+└── StatefulSet/rabbitmq (queue) docker.io/library/rabbitmq:3

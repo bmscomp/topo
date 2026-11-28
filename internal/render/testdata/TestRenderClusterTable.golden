@@ -1,0 +1,10 @@
+CONTEXT:   kind-topo-a
+VERSION:   v1.31.0
+
+NODE                   ROLE            ARCH    OS      KUBELET   STATUS
+topo-a-control-plane   control-plane   arm64   linux   v1.31.0   Ready
+
+NAMESPACE   APPS
+default     0
+misc        1
+shop        1

@@ -1,0 +1,33 @@
+graph LR
+  ConfigMap_shop_api_config["ConfigMap/api-config<br/>(config)"]
+  CronJob_shop_report["CronJob/report<br/>(job)<br/>ghcr.io/acme/report:2.1"]
+  Deployment_shop_api["Deployment/api<br/>(backend)<br/>ghcr.io/acme/api:2.1"]
+  Deployment_shop_frontend["Deployment/frontend<br/>(frontend)<br/>docker.io/library/nginx:1.27"]
+  Deployment_shop_redis["Deployment/redis<br/>(cache)<br/>docker.io/library/redis:7"]
+  Deployment_shop_worker["Deployment/worker<br/>(worker)<br/>ghcr.io/acme/worker:2.1"]
+  HorizontalPodAutoscaler_shop_api["HorizontalPodAutoscaler/api"]
+  Ingress_shop_web["Ingress/web"]
+  PersistentVolumeClaim_shop_data["PersistentVolumeClaim/data<br/>(storage)"]
+  Secret_shop_api_db["Secret/api-db<br/>(config)"]
+  Service_shop_api["Service/api"]
+  Service_shop_frontend["Service/frontend"]
+  Service_shop_payments["Service/payments<br/>(external)"]
+  Service_shop_postgres["Service/postgres"]
+  Service_shop_rabbitmq["Service/rabbitmq"]
+  Service_shop_redis["Service/redis"]
+  StatefulSet_shop_postgres["StatefulSet/postgres<br/>(database)<br/>docker.io/library/postgres:16"]
+  StatefulSet_shop_rabbitmq["StatefulSet/rabbitmq<br/>(queue)<br/>docker.io/library/rabbitmq:3"]
+  Deployment_shop_api -->|mounts| ConfigMap_shop_api_config
+  Deployment_shop_api -->|mounts| Secret_shop_api_db
+  Deployment_shop_api -.->|calls| Service_shop_payments
+  Deployment_shop_api -.->|calls| Service_shop_postgres
+  Deployment_shop_api -.->|calls| Service_shop_redis
+  Deployment_shop_worker -.->|calls| Service_shop_rabbitmq
+  HorizontalPodAutoscaler_shop_api -->|scales| Deployment_shop_api
+  Ingress_shop_web -->|routes| Service_shop_frontend
+  Service_shop_api -->|selects| Deployment_shop_api
+  Service_shop_frontend -->|selects| Deployment_shop_frontend
+  Service_shop_postgres -->|selects| StatefulSet_shop_postgres
+  Service_shop_rabbitmq -->|selects| StatefulSet_shop_rabbitmq
+  Service_shop_redis -->|selects| Deployment_shop_redis
+  StatefulSet_shop_postgres -->|mounts| PersistentVolumeClaim_shop_data

@@ -1,0 +1,299 @@
+// Package render writes the cluster view, apps, one app or a compare Report
+// as table, tree, json, yaml or mermaid.
+package render
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/bmscomp/kubectl-topo/internal/compare"
+	"github.com/bmscomp/kubectl-topo/internal/model"
+)
+
+var formats = []string{"table", "tree", "json", "yaml", "mermaid"}
+
+// Render writes v in format. v is a model.Snapshot (cluster view), a []model.App
+// (apps list), a model.App (one app) or a compare.Report.
+func Render(w io.Writer, v any, format string) error {
+	switch format {
+	case "json":
+		b, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(w, "%s\n", b)
+		return err
+	case "yaml":
+		b, err := yaml.Marshal(v)
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(b)
+		return err
+	case "table", "tree", "mermaid":
+	default:
+		return fmt.Errorf("unknown output format %q, valid formats: %s", format, strings.Join(formats, ", "))
+	}
+	tw := tabwriter.NewWriter(w, 0, 8, 3, ' ', 0) // lines without tabs (tree, mermaid) pass through
+	switch v := v.(type) {
+	case model.Snapshot:
+		cluster(tw, v, format)
+	case []model.App:
+		apps(tw, v, format)
+	case model.App:
+		app(tw, v, format)
+	case compare.Report:
+		report(tw, v, format)
+	default:
+		return fmt.Errorf("cannot render %T", v)
+	}
+	return tw.Flush()
+}
+
+func cluster(w io.Writer, s model.Snapshot, format string) {
+	count := map[string]int{}
+	for _, a := range s.Apps {
+		count[a.Namespace]++
+	}
+	// apps' namespaces too: the namespace list may be forbidden or filtered
+	nss := slices.Compact(slices.Sorted(slices.Values(slices.AppendSeq(slices.Clone(s.Cluster.Namespaces), maps.Keys(count)))))
+	node := func(n model.Node) []any {
+		status := "Ready"
+		if !n.Ready {
+			status = "NotReady"
+		}
+		return []any{n.Name, dash(n.Role), n.Arch, n.OS, n.KubeletVersion, status}
+	}
+	switch format {
+	case "table":
+		fmt.Fprintf(w, "CONTEXT:\t%s\nVERSION:\t%s\n\n", dash(s.Cluster.Context), dash(s.Cluster.Version))
+		fmt.Fprintln(w, "NODE\tROLE\tARCH\tOS\tKUBELET\tSTATUS")
+		for _, n := range s.Cluster.Nodes {
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", node(n)...)
+		}
+		fmt.Fprintln(w, "\nNAMESPACE\tAPPS")
+		for _, ns := range nss {
+			fmt.Fprintf(w, "%s\t%d\n", ns, count[ns])
+		}
+	case "tree":
+		nodes, namespaces := tree{label: "nodes"}, tree{label: "namespaces"}
+		for _, n := range s.Cluster.Nodes {
+			nodes.kids = append(nodes.kids, tree{label: fmt.Sprintf("%s %s %s/%s %s %s", node(n)...)})
+		}
+		for _, ns := range nss {
+			t := tree{label: ns}
+			for _, a := range s.Apps {
+				if a.Namespace == ns {
+					t.kids = append(t.kids, tree{label: a.Name + " (" + a.Pattern + ")"})
+				}
+			}
+			namespaces.kids = append(namespaces.kids, t)
+		}
+		tree{label: dash(s.Cluster.Context) + " (" + dash(s.Cluster.Version) + ")", kids: []tree{nodes, namespaces}}.print(w)
+	case "mermaid":
+		apps(w, s.Apps, format)
+	}
+}
+
+func apps(w io.Writer, as []model.App, format string) {
+	switch format {
+	case "table":
+		fmt.Fprintln(w, "NAMESPACE\tNAME\tPATTERN\tCOMPONENTS\tENTRYPOINTS\tIMAGES")
+		for _, a := range as {
+			var entry, images []string
+			for _, c := range a.Components {
+				if c.Role == model.RoleEntrypoint || c.Role == model.RoleFrontend {
+					entry = append(entry, c.Name)
+				}
+				images = append(images, c.Images...)
+			}
+			slices.Sort(images)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\n", a.Namespace, a.Name, a.Pattern, len(a.Components), list(entry), list(slices.Compact(images)))
+		}
+	case "tree":
+		for _, a := range as {
+			appTree(a).print(w)
+		}
+	case "mermaid":
+		fmt.Fprintln(w, "graph LR")
+		for _, a := range as {
+			fmt.Fprintf(w, "  subgraph %s [\"%s/%s (%s)\"]\n", id(a.Namespace+"/"+a.Name), a.Namespace, a.Name, a.Pattern)
+			appMermaid(w, a, "    ")
+			fmt.Fprintln(w, "  end")
+		}
+	}
+}
+
+func app(w io.Writer, a model.App, format string) {
+	switch format {
+	case "table":
+		fmt.Fprintf(w, "APP:\t%s/%s\nPATTERN:\t%s\n\n", a.Namespace, a.Name, a.Pattern)
+		fmt.Fprintln(w, "KIND\tNAME\tROLE\tIMAGES\tREPLICAS\tEXPOSURE")
+		for _, c := range a.Components {
+			replicas := "-" // only these kinds have spec.replicas
+			if c.Kind == "Deployment" || c.Kind == "StatefulSet" {
+				replicas = strconv.Itoa(int(c.Replicas))
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Kind, c.Name, dash(string(c.Role)), list(c.Images), replicas, dash(c.Exposure))
+		}
+		fmt.Fprintln(w, "\nINTERACTIONS")
+		fmt.Fprintln(w, "FROM\t→\tTO\tTYPE")
+		for _, e := range a.Edges {
+			fmt.Fprintf(w, "%s\t→\t%s\t%s\n", short(a, e.From), short(a, e.To), edgeType(e))
+		}
+	case "tree":
+		appTree(a).print(w)
+	case "mermaid":
+		fmt.Fprintln(w, "graph LR")
+		appMermaid(w, a, "  ")
+	}
+}
+
+func report(w io.Writer, r compare.Report, format string) {
+	iso := "no"
+	if r.Iso {
+		iso = "yes"
+	}
+	switch format {
+	case "table":
+		fmt.Fprintln(w, "SCOPE\tPATH\tKIND\tA\tB")
+		for _, g := range r.Gaps {
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", g.Scope, g.Path, g.Kind, dash(g.A), dash(g.B))
+		}
+		fmt.Fprintf(w, "\nISO: %s\n", iso)
+	case "tree":
+		t := tree{label: "ISO: " + iso}
+		for _, g := range r.Gaps {
+			i := slices.IndexFunc(t.kids, func(k tree) bool { return k.label == g.Scope })
+			if i < 0 {
+				i = len(t.kids)
+				t.kids = append(t.kids, tree{label: g.Scope})
+			}
+			l := g.Path + " " + string(g.Kind)
+			if g.Kind == compare.Changed {
+				l += ": " + g.A + " → " + g.B
+			}
+			t.kids[i].kids = append(t.kids[i].kids, tree{label: l})
+		}
+		t.print(w)
+	case "mermaid":
+		// A Report holds only the gaps, so each side shows the gaps present on it.
+		fmt.Fprintln(w, "graph LR")
+		for _, side := range []string{"A", "B"} {
+			fmt.Fprintf(w, "  subgraph %s\n", side)
+			for i, g := range r.Gaps {
+				missing, v := compare.MissingInA, g.A
+				if side == "B" {
+					missing, v = compare.MissingInB, g.B
+				}
+				if g.Kind == missing {
+					continue
+				}
+				l := g.Scope + " " + g.Path
+				if v != "" {
+					l += "<br/>" + v
+				}
+				fmt.Fprintf(w, "    %s%d[\"%s\"]:::gap\n", side, i, l)
+			}
+			fmt.Fprintln(w, "  end")
+		}
+		fmt.Fprintln(w, "  classDef gap fill:#fdd,stroke:#c00,color:#600")
+	}
+}
+
+// appTree is the app with its components, each with its outgoing interactions.
+func appTree(a model.App) tree {
+	t := tree{label: a.Namespace + "/" + a.Name + " (" + a.Pattern + ")"}
+	for _, c := range a.Components {
+		k := tree{label: label(c, " ")}
+		for _, e := range a.Edges {
+			if e.From == c.Key() {
+				k.kids = append(k.kids, tree{label: edgeType(e) + " → " + short(a, e.To)})
+			}
+		}
+		t.kids = append(t.kids, k)
+	}
+	return t
+}
+
+func appMermaid(w io.Writer, a model.App, indent string) {
+	for _, c := range a.Components {
+		fmt.Fprintf(w, "%s%s[\"%s\"]\n", indent, id(c.Key()), label(c, "<br/>"))
+	}
+	for _, e := range a.Edges {
+		arrow := "-->"
+		if e.Inferred {
+			arrow = "-.->"
+		}
+		fmt.Fprintf(w, "%s%s %s|%s| %s\n", indent, id(e.From), arrow, e.Type, id(e.To))
+	}
+}
+
+// label is "Kind/name", then "(role)" and the images, joined by sep.
+func label(c model.Component, sep string) string {
+	parts := []string{c.Kind + "/" + c.Name}
+	if c.Role != "" {
+		parts = append(parts, "("+string(c.Role)+")")
+	}
+	return strings.Join(append(parts, c.Images...), sep)
+}
+
+func edgeType(e model.Edge) string {
+	if e.Inferred {
+		return string(e.Type) + " (inferred)"
+	}
+	return string(e.Type)
+}
+
+// short drops the app's namespace from a "Kind/namespace/name" key; other namespaces stay.
+func short(a model.App, key string) string {
+	if kind, rest, _ := strings.Cut(key, "/"); strings.HasPrefix(rest, a.Namespace+"/") {
+		return kind + "/" + strings.TrimPrefix(rest, a.Namespace+"/")
+	}
+	return key
+}
+
+var nonID = regexp.MustCompile(`[^A-Za-z0-9_]`)
+
+// id is a mermaid node id for key.
+func id(key string) string { return nonID.ReplaceAllString(key, "_") }
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func list(ss []string) string { return dash(strings.Join(ss, ",")) }
+
+type tree struct {
+	label string
+	kids  []tree
+}
+
+// print writes t as a box-drawn tree.
+func (t tree) print(w io.Writer) {
+	fmt.Fprintln(w, t.label)
+	t.printKids(w, "")
+}
+
+func (t tree) printKids(w io.Writer, prefix string) {
+	for i, k := range t.kids {
+		branch, indent := "├── ", "│   "
+		if i == len(t.kids)-1 {
+			branch, indent = "└── ", "    "
+		}
+		fmt.Fprintln(w, prefix+branch+k.label)
+		k.printKids(w, prefix+indent)
+	}
+}

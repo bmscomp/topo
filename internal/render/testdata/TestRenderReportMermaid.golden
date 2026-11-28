@@ -1,0 +1,12 @@
+graph LR
+  subgraph A
+    A0["cluster version<br/>v1.31.0"]:::gap
+    A1["image shop/shop/Deployment/api<br/>ghcr.io/acme/api:2.1"]:::gap
+    A2["component shop/shop/Deployment/redis"]:::gap
+    A3["edge shop/shop/Service/redis→Deployment/redis selects"]:::gap
+  end
+  subgraph B
+    B0["cluster version<br/>v1.32.0"]:::gap
+    B1["image shop/shop/Deployment/api<br/>ghcr.io/acme/api:2.2"]:::gap
+  end
+  classDef gap fill:#fdd,stroke:#c00,color:#600

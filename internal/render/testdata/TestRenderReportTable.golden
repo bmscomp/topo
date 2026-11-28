@@ -1,0 +1,7 @@
+SCOPE       PATH                                               KIND           A                      B
+cluster     version                                            changed        v1.31.0                v1.32.0
+image       shop/shop/Deployment/api                           changed        ghcr.io/acme/api:2.1   ghcr.io/acme/api:2.2
+component   shop/shop/Deployment/redis                         missing_in_b   -                      -
+edge        shop/shop/Service/redis→Deployment/redis selects   missing_in_b   -                      -
+
+ISO: no

@@ -1,0 +1,39 @@
+APP:       shop/shop
+PATTERN:   event-driven
+
+KIND                      NAME         ROLE       IMAGES                          REPLICAS   EXPOSURE
+ConfigMap                 api-config   config     -                               -          -
+CronJob                   report       job        ghcr.io/acme/report:2.1         -          -
+Deployment                api          backend    ghcr.io/acme/api:2.1            2          -
+Deployment                frontend     frontend   docker.io/library/nginx:1.27    2          ingress
+Deployment                redis        cache      docker.io/library/redis:7       1          -
+Deployment                worker       worker     ghcr.io/acme/worker:2.1         3          -
+HorizontalPodAutoscaler   api          -          -                               -          -
+Ingress                   web          -          -                               -          -
+PersistentVolumeClaim     data         storage    -                               -          -
+Secret                    api-db       config     -                               -          -
+Service                   api          -          -                               -          -
+Service                   frontend     -          -                               -          ingress
+Service                   payments     external   -                               -          -
+Service                   postgres     -          -                               -          -
+Service                   rabbitmq     -          -                               -          -
+Service                   redis        -          -                               -          -
+StatefulSet               postgres     database   docker.io/library/postgres:16   1          -
+StatefulSet               rabbitmq     queue      docker.io/library/rabbitmq:3    1          -
+
+INTERACTIONS
+FROM                          →   TO                           TYPE
+Deployment/api                →   ConfigMap/api-config         mounts
+Deployment/api                →   Secret/api-db                mounts
+Deployment/api                →   Service/payments             calls (inferred)
+Deployment/api                →   Service/postgres             calls (inferred)
+Deployment/api                →   Service/redis                calls (inferred)
+Deployment/worker             →   Service/rabbitmq             calls (inferred)
+HorizontalPodAutoscaler/api   →   Deployment/api               scales
+Ingress/web                   →   Service/frontend             routes
+Service/api                   →   Deployment/api               selects
+Service/frontend              →   Deployment/frontend          selects
+Service/postgres              →   StatefulSet/postgres         selects
+Service/rabbitmq              →   StatefulSet/rabbitmq         selects
+Service/redis                 →   Deployment/redis             selects
+StatefulSet/postgres          →   PersistentVolumeClaim/data   mounts
