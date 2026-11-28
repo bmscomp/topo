@@ -18,40 +18,40 @@ spec:
         os: darwin
         arch: amd64
     uri: https://github.com/bmscomp/kubectl-topo/releases/download/v0.1.0/kubectl-topo_darwin_amd64.tar.gz
-    sha256: f3c77c9aea81af96d3bf0948d8677c2d0d349bb3693e3f68321531119b0b3939
+    sha256: c045e2f7086e1cbd9f5e965676b24c53c0e915ff45a36555b39637f330916338
     bin: kubectl-topo
   - selector:
       matchLabels:
         os: darwin
         arch: arm64
     uri: https://github.com/bmscomp/kubectl-topo/releases/download/v0.1.0/kubectl-topo_darwin_arm64.tar.gz
-    sha256: d596589302448873db41fef299de751e146a6182a49350228d98571e91413d3d
+    sha256: c033e6811d2e1480593db8e7dede9e5ecee57a533740c42603cd41606a8a1f94
     bin: kubectl-topo
   - selector:
       matchLabels:
         os: linux
         arch: amd64
     uri: https://github.com/bmscomp/kubectl-topo/releases/download/v0.1.0/kubectl-topo_linux_amd64.tar.gz
-    sha256: 797d5b3e676d7243fc1150fc8601b0b9a6aba03ab6ac9b5fbaa46d5b934cf539
+    sha256: 454c76430818c241cc71b9334a1b9ddfac48a2c80bcd1ef87b809abb3f71bf7e
     bin: kubectl-topo
   - selector:
       matchLabels:
         os: linux
         arch: arm64
     uri: https://github.com/bmscomp/kubectl-topo/releases/download/v0.1.0/kubectl-topo_linux_arm64.tar.gz
-    sha256: 1da695998e618b3e00858221dcfe2a72589dd9059124a12474f067e43b38dcfc
+    sha256: 3149566ef4f2282c57220f03c2c9d5f01f2d3008e2118ff7c9e556ae3887734e
     bin: kubectl-topo
   - selector:
       matchLabels:
         os: windows
         arch: amd64
     uri: https://github.com/bmscomp/kubectl-topo/releases/download/v0.1.0/kubectl-topo_windows_amd64.tar.gz
-    sha256: d3c31513f560a3437893fc27f85fd6afdfc7ce45b3d02f9102ef3273203d9b3e
+    sha256: 3ea37111d4cafdf077bd0ad5b8e295916788b5e8bd4b686290d8eeadef78b24e
     bin: kubectl-topo.exe
   - selector:
       matchLabels:
         os: windows
         arch: arm64
     uri: https://github.com/bmscomp/kubectl-topo/releases/download/v0.1.0/kubectl-topo_windows_arm64.tar.gz
-    sha256: 1c19498a5c2b5633f348c8efc72398eb4235c671875f68e152e4046d114f58a6
+    sha256: 63356e643f873330da3b103a01180ac411c2029bc7a362e4057a13df80a01b97
     bin: kubectl-topo.exe
