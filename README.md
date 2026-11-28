@@ -78,8 +78,8 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
 
 `compare A B` reads each side as a snapshot JSON file when a file with that path exists,
 otherwise as the name of a kube context. It reports gaps by scope: `cluster`, `app`,
-`component`, `image`, `edge`, `pattern` and `replicas`. Cluster gaps (version, node count,
-architectures) are shown but do not break iso; every other gap does.
+`component`, `image`, `role`, `exposure`, `edge`, `pattern` and `replicas`. Cluster gaps
+(version, node count, architectures) are shown but do not break iso; every other gap does.
 
 | Flag | Meaning |
 | --- | --- |

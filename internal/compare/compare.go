@@ -2,6 +2,7 @@
 package compare
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -19,7 +20,8 @@ const (
 	Changed    GapKind = "changed"
 )
 
-// Gap is one difference; Scope is "cluster", "app", "component", "image", "edge", "pattern" or "replicas".
+// Gap is one difference; Scope is "cluster", "app", "component", "image", "role", "exposure",
+// "edge", "pattern" or "replicas".
 type Gap struct {
 	Scope string  `json:"scope"`
 	Path  string  `json:"path"`
@@ -75,6 +77,8 @@ func (r *Report) diffApp(k string, x, y model.App, o config.CompareOptions) {
 		}) {
 			r.add(Gap{Scope: "image", Path: p, Kind: Changed, A: strings.Join(c.Images, ","), B: strings.Join(d.Images, ",")})
 		}
+		r.changed("role", p, cmp.Or(string(c.Role), "-"), cmp.Or(string(d.Role), "-"))
+		r.changed("exposure", p, cmp.Or(c.Exposure, "-"), cmp.Or(d.Exposure, "-"))
 		if !o.IgnoreReplicas && !scaled[ck] {
 			r.changed("replicas", p, strconv.Itoa(int(c.Replicas)), strconv.Itoa(int(d.Replicas)))
 		}

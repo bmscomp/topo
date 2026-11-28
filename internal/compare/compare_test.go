@@ -198,3 +198,32 @@ func TestDiffReplicas(t *testing.T) {
 		t.Errorf("IgnoreReplicas: gaps = %+v, want iso", r.Gaps)
 	}
 }
+
+// setComponent applies f to the component of s with key k.
+func setComponent(t *testing.T, s model.Snapshot, k string, f func(*model.Component)) {
+	for i, c := range s.Apps[0].Components {
+		if c.Key() == k {
+			f(&s.Apps[0].Components[i])
+			return
+		}
+	}
+	t.Fatalf("no component %s", k)
+}
+
+func TestDiffRoleChange(t *testing.T) {
+	a, b := build(shop(t)), build(shop(t))
+	setComponent(t, b, "StatefulSet/shop/postgres", func(c *model.Component) { c.Role = model.RoleBackend })
+	r := Diff(a, b, config.CompareOptions{})
+	if want := (Gap{Scope: "role", Path: "shop/shop/StatefulSet/postgres", Kind: Changed, A: "database", B: "backend"}); r.Iso || !slices.Equal(r.Gaps, []Gap{want}) {
+		t.Errorf("iso = %v, gaps = %+v; want not iso, [%+v]", r.Iso, r.Gaps, want)
+	}
+}
+
+func TestDiffExposureChange(t *testing.T) {
+	a, b := build(shop(t)), build(shop(t))
+	setComponent(t, b, "Deployment/shop/worker", func(c *model.Component) { c.Exposure = "LoadBalancer" })
+	r := Diff(a, b, config.CompareOptions{})
+	if want := (Gap{Scope: "exposure", Path: "shop/shop/Deployment/worker", Kind: Changed, A: "-", B: "LoadBalancer"}); r.Iso || !slices.Equal(r.Gaps, []Gap{want}) {
+		t.Errorf("iso = %v, gaps = %+v; want not iso, [%+v]", r.Iso, r.Gaps, want)
+	}
+}
