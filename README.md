@@ -1,10 +1,34 @@
 # kubectl-topo
 
-A kubectl plugin that shows the topology of a cluster and of the applications deployed on it:
-their components, images, interactions, roles and inferred architecture, for one app or for
-all of them. It also compares two clusters and tells you whether they are iso, listing every gap.
+[![Release](https://img.shields.io/github/v/release/bmscomp/topo)](https://github.com/bmscomp/topo/releases)
+[![Go](https://img.shields.io/github/go-mod/go-version/bmscomp/topo)](go.mod)
+[![License](https://img.shields.io/github/license/bmscomp/topo)](LICENSE)
 
-It is read-only. It only lists resources and never reads Secrets.
+A kubectl plugin that shows what runs on a cluster as applications, not as a list of resources,
+and tells you whether two clusters run the same architecture.
+
+`kubectl get` lists Deployments, Services and ConfigMaps by kind and name. Nothing in that list
+says which of them form one application, which component talks to which, or whether staging still
+looks like prod. kubectl-topo reads the cluster and answers those three questions
+([more on the problem](docs/overview.md#the-problem)).
+
+- **Apps, not resources.** Workloads and the Services, Ingresses, HPAs, ConfigMaps, Secrets
+  (names only) and PVCs around them are grouped into apps by their labels. Show one app or all.
+- **Components.** Each one with its role (frontend, backend, database, cache, queue, worker,
+  job, ...), images, replicas and exposure.
+- **Interactions.** Routes, selects, mounts, scales, NetworkPolicy allows, and calls inferred
+  from container env and args.
+- **Architecture.** A pattern per app: monolith, n-tier, microservices or event-driven.
+- **Compare.** Two clusters, live or from saved snapshots: iso or not, with every gap listed and
+  exit codes for CI.
+- **Output.** table, tree, json, yaml, mermaid and Graphviz dot.
+- **Read-only.** It only lists resources and never reads Secrets.
+
+Contents: [Documentation](#documentation) · [Install](#install) · [Quick start](#quick-start) ·
+[Example output](#example-output) · [Commands](#commands) ·
+[How apps are built](#how-apps-are-built) · [Compare](#compare) · [Verify](#verify) ·
+[Configuration](#configuration) · [RBAC](#rbac) · [Testing](#testing) ·
+[Development](#development) · [License](#license)
 
 ## Documentation
 
@@ -12,17 +36,16 @@ It is read-only. It only lists resources and never reads Secrets.
 - [Guide](docs/guide.md): how to get good results on your own clusters
 - [Examples](docs/examples.md): seven tasks with real output, from a first look at a cluster to a CI gate
 
-- [Install](#install) · [Quick start](#quick-start) · [Example output](#example-output) ·
-  [Commands](#commands) · [Compare](#compare) · [Configuration](#configuration) · [RBAC](#rbac) ·
-  [Testing](#testing) · [Development](#development) · [License](#license)
-
 ## Install
 
-With [krew](https://krew.sigs.k8s.io/), from the manifest in this repository:
+With [krew](https://krew.sigs.k8s.io/), from the manifest of the latest release:
 
 ```sh
-kubectl krew install --manifest=.krew.yaml
+kubectl krew install --manifest-url=https://raw.githubusercontent.com/bmscomp/topo/main/.krew.yaml
 ```
+
+`kubectl krew install topo` will work once the plugin is in the krew index
+([kubernetes-sigs/krew-index#6763](https://github.com/kubernetes-sigs/krew-index/pull/6763)).
 
 From source (Go 1.27.4+), put the `kubectl-topo` binary anywhere on your `PATH`:
 
@@ -332,7 +355,7 @@ make integration                  # the binary against a kind cluster it creates
 
 ```sh
 make build                        # ./kubectl-topo
-make release VERSION=v0.1.0       # dist/kubectl-topo_<os>_<arch>.tar.gz for darwin, linux, windows x amd64, arm64
+make release VERSION=vX.Y.Z       # dist/kubectl-topo_<os>_<arch>.tar.gz for darwin, linux, windows x amd64, arm64
 ```
 
 `make release` prints the sha256 of each archive. Upload the archives to the GitHub release
