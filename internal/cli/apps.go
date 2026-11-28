@@ -23,6 +23,6 @@ func (o *root) appsCmd() *cobra.Command {
 			return render.Render(o.streams.Out, s.Apps, format)
 		},
 	}
-	cmd.Flags().BoolVarP(&all, "all-namespaces", "A", false, "list the apps of all namespaces, the default unless -n is given")
+	cmd.Flags().BoolVarP(&all, "all-namespaces", "A", false, "all namespaces (the default)")
 	return cmd
 }

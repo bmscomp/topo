@@ -93,7 +93,14 @@ func (o *root) snapshot(ctx context.Context, cfg config.Config, name string) (mo
 	for _, w := range warnings {
 		fmt.Fprintln(o.streams.ErrOut, "Warning:", w)
 	}
-	r.Context = name // shortcut: "" for the current context, resolve its name if snapshots need it
+	if name == "" { // the current context: name it from the kubeconfig
+		raw, err := o.flags.ToRawKubeConfigLoader().RawConfig()
+		if err != nil {
+			return model.Snapshot{}, err
+		}
+		name = raw.CurrentContext
+	}
+	r.Context = name
 	s := topo.Build(r, cfg)
 	s.Warnings = append(s.Warnings, warnings...) // keeps Build's [] when there are none
 	return s, nil

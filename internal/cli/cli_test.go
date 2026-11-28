@@ -16,6 +16,7 @@ import (
 
 	"github.com/bmscomp/kubectl-topo/internal/collect"
 	"github.com/bmscomp/kubectl-topo/internal/config"
+	"github.com/bmscomp/kubectl-topo/internal/model"
 	"github.com/bmscomp/kubectl-topo/internal/testutil"
 	"github.com/bmscomp/kubectl-topo/internal/topo"
 )
@@ -31,6 +32,7 @@ func run(t *testing.T, newClient func(string) (kubernetes.Interface, error), arg
 	streams, _, out, _ := genericiooptions.NewTestIOStreams()
 	cmd := NewRoot(streams, newClient)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // keeps the user's own config out of the tests
+	t.Setenv("KUBECONFIG", os.DevNull)       // and the user's kubeconfig
 	cmd.SetArgs(args)
 	err := cmd.Execute()
 	return out.String(), err
@@ -51,8 +53,13 @@ func writeSnapshot(t *testing.T, r collect.Resources) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "snapshot.json")
-	if err := os.WriteFile(path, b, 0o644); err != nil {
+	return writeFile(t, "snapshot.json", string(b))
+}
+
+// writeFile writes body to a temp file named name and returns its path.
+func writeFile(t *testing.T, name, body string) string {
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -163,6 +170,57 @@ func TestCompareFileAndContext(t *testing.T) {
 	}
 	if !strings.Contains(out, "ISO: yes") {
 		t.Errorf("output lacks ISO: yes:\n%s", out)
+	}
+}
+
+func TestCompareMistypedPath(t *testing.T) {
+	snap := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
+	_, err := run(t, noClient(t), "compare", "./nope.json", snap)
+	if err == nil || !strings.Contains(err.Error(), "does not exist") || strings.Contains(err.Error(), "context") {
+		t.Errorf("err = %v, want a file does not exist error", err)
+	}
+
+	// EKS names its contexts arn:...:cluster/NAME: a kube context named like a path is still a context
+	eks := "arn:aws:eks:eu-west-1:1:cluster/prod"
+	kubeconfig := writeFile(t, "kubeconfig", "apiVersion: v1\nkind: Config\ncontexts:\n- name: "+eks+"\n  context: {}\n")
+	var contexts []string
+	shop := fakeFrom(t, shopYAML)
+	newClient := func(name string) (kubernetes.Interface, error) {
+		contexts = append(contexts, name)
+		return shop(name)
+	}
+	if out, err := run(t, newClient, "--kubeconfig", kubeconfig, "compare", snap, eks); err != nil || !slices.Equal(contexts, []string{eks}) {
+		t.Errorf("err = %v, contexts = %v, want iso against context %s\n%s", err, contexts, eks, out)
+	}
+}
+
+func TestCompareNamespaceFiltersSnapshotFile(t *testing.T) {
+	both, err := run(t, fakeFrom(t, shopYAML, unlabeledYAML), "snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := writeFile(t, "a.json", both)
+	b := writeSnapshot(t, testutil.LoadResources(t, shopYAML)) // lacks the misc app
+	if _, err := run(t, noClient(t), "compare", a, b); !errors.Is(err, ErrNotIso) {
+		t.Fatalf("err = %v, want ErrNotIso", err)
+	}
+	if out, err := run(t, noClient(t), "compare", "-n", "shop", a, b); err != nil {
+		t.Errorf("-n shop: err = %v, want iso\n%s", err, out)
+	}
+}
+
+func TestSnapshotCurrentContextName(t *testing.T) {
+	kubeconfig := writeFile(t, "kubeconfig", "apiVersion: v1\nkind: Config\ncurrent-context: ctx-x\n")
+	out, err := run(t, fakeFrom(t, shopYAML), "--kubeconfig", kubeconfig, "snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s model.Snapshot
+	if err := json.Unmarshal([]byte(out), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Cluster.Context != "ctx-x" {
+		t.Errorf("cluster.context = %q, want ctx-x", s.Cluster.Context)
 	}
 }
 

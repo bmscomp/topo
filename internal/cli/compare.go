@@ -7,7 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -55,9 +58,16 @@ func (o *root) compareCmd() *cobra.Command {
 	return cmd
 }
 
-// side reads arg as a snapshot JSON file when that file exists, else collects the kube context it names.
+// side reads arg as a snapshot JSON file when that file exists, else collects the kube context it names;
+// a missing arg that looks like a path (a separator or .json) and names no kube context is an error.
 func (o *root) side(ctx context.Context, cfg config.Config, arg string) (model.Snapshot, error) {
-	if _, err := os.Stat(arg); err != nil {
+	if _, err := os.Stat(arg); errors.Is(err, fs.ErrNotExist) {
+		if strings.ContainsAny(arg, "/"+string(os.PathSeparator)) || strings.HasSuffix(arg, ".json") {
+			// EKS names its contexts arn:...:cluster/NAME, so a path-like name may still be a context
+			if raw, err := o.flags.ToRawKubeConfigLoader().RawConfig(); err == nil && raw.Contexts[arg] == nil {
+				return model.Snapshot{}, errors.New("snapshot file does not exist")
+			}
+		}
 		return o.snapshot(ctx, cfg, arg)
 	}
 	b, err := os.ReadFile(arg)
@@ -76,6 +86,10 @@ func (o *root) side(ctx context.Context, cfg config.Config, arg string) (model.S
 	}
 	if s.Cluster.Version == "" && len(s.Apps) == 0 {
 		return model.Snapshot{}, errors.New("not a snapshot file: no cluster version and no apps")
+	}
+	if ns := *o.flags.Namespace; ns != "" { // -n cuts a file to that namespace, as it does a live context
+		s.Apps = slices.DeleteFunc(s.Apps, func(a model.App) bool { return a.Namespace != ns })
+		s.Cluster.Namespaces = slices.DeleteFunc(s.Cluster.Namespaces, func(n string) bool { return n != ns })
 	}
 	return s, nil
 }
