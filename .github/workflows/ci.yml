@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # TestDotParses skips without Graphviz, which the runner image lacks
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends graphviz && dot -V
+      - run: make test
+
+  integration:
+    runs-on: ubuntu-24.04 # its image ships docker, kind and kubectl
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # the test skips, and so passes, when a tool is missing: fail here instead
+      - run: docker info > /dev/null && kind version && kubectl version --client
+      - run: make integration

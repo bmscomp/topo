@@ -2,6 +2,7 @@
 
 **See the architecture of every app on a Kubernetes cluster, and whether another cluster runs the same one.**
 
+[![CI](https://github.com/bmscomp/topo/actions/workflows/ci.yml/badge.svg)](https://github.com/bmscomp/topo/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bmscomp/topo)](https://github.com/bmscomp/topo/releases)
 [![Go](https://img.shields.io/github/go-mod/go-version/bmscomp/topo)](go.mod)
 [![License](https://img.shields.io/github/license/bmscomp/topo)](LICENSE)
@@ -352,6 +353,7 @@ make integration                  # the binary against a kind cluster it creates
 ```
 
 `make integration` never reads your kubeconfig. Set `TOPO_IT_KEEP=1` to keep its `topo-it` cluster for debugging.
+[CI](.github/workflows/ci.yml) runs both on every push to `main` and every pull request.
 
 ## Development
 
