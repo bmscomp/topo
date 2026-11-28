@@ -28,6 +28,10 @@ func Build(r collect.Resources, cfg config.Config) model.Snapshot {
 	for _, ns := range r.Namespaces {
 		s.Cluster.Namespaces = append(s.Cluster.Namespaces, ns.Name)
 	}
+	// default/kubernetes is the API server on every cluster, not an app or a call target
+	r.Services = slices.DeleteFunc(slices.Clone(r.Services), func(s corev1.Service) bool {
+		return s.Namespace == "default" && s.Name == "kubernetes"
+	})
 	apps := GroupApps(r, cfg)
 	owner := owners(slices.Collect(maps.Values(apps))...)
 	for _, e := range edges(owner, r, cfg) {

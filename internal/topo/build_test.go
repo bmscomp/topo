@@ -144,3 +144,28 @@ func TestBuildEdgesCrossNamespace(t *testing.T) {
 		t.Errorf("tenant-0/api edges = %v, want %v", got, want)
 	}
 }
+
+// Every cluster has the API server's Service default/kubernetes; it is not an app and not a call target.
+func TestBuildSkipsAPIServerService(t *testing.T) {
+	op := appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "operator", Namespace: "default"}}
+	op.Spec.Template.Spec.Containers = []corev1.Container{{Name: "op", Image: "op:1",
+		Env: []corev1.EnvVar{{Name: "API", Value: "https://kubernetes.default.svc"}}}}
+	r := collect.Resources{
+		Deployments: []appsv1.Deployment{op},
+		Services:    []corev1.Service{{ObjectMeta: metav1.ObjectMeta{Name: "kubernetes", Namespace: "default"}}},
+	}
+	s := Build(r, config.Default())
+	for _, a := range s.Apps {
+		for _, c := range a.Components {
+			if c.Kind == "Service" {
+				t.Errorf("app %s has component %s", a.Name, c.Key())
+			}
+		}
+		for _, e := range a.Edges {
+			t.Errorf("app %s has edge %+v", a.Name, e)
+		}
+	}
+	if len(r.Services) != 1 {
+		t.Errorf("Build changed the caller's Services: %d left", len(r.Services))
+	}
+}

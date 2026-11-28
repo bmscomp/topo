@@ -148,8 +148,10 @@ func app(w io.Writer, a model.App, format string) {
 			}
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Kind, c.Name, dash(string(c.Role)), list(c.Images), replicas, dash(c.Exposure))
 		}
-		fmt.Fprintln(w, "\nINTERACTIONS")
-		fmt.Fprintln(w, "FROM\t→\tTO\tTYPE")
+		if len(a.Edges) > 0 {
+			fmt.Fprintln(w, "\nINTERACTIONS")
+			fmt.Fprintln(w, "FROM\t→\tTO\tTYPE")
+		}
 		for _, e := range a.Edges {
 			fmt.Fprintf(w, "%s\t→\t%s\t%s\n", short(a, e.From), short(a, e.To), edgeType(e))
 		}

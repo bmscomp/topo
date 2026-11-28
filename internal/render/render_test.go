@@ -162,3 +162,15 @@ func TestRenderUnknownFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderAppTableNoEdgesHasNoInteractions(t *testing.T) {
+	a := model.App{Name: "solo", Namespace: "x", Pattern: "monolith",
+		Components: []model.Component{{Kind: "Deployment", Name: "solo", Namespace: "x"}}}
+	var buf bytes.Buffer
+	if err := Render(&buf, a, "table"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "INTERACTIONS") {
+		t.Errorf("empty INTERACTIONS section printed:\n%s", buf.String())
+	}
+}
