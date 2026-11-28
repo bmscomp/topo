@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -61,9 +64,18 @@ func (o *root) side(ctx context.Context, cfg config.Config, arg string) (model.S
 	if err != nil {
 		return model.Snapshot{}, err
 	}
+	// strict decode: an app or compare JSON, or any other object, must not load as an empty Snapshot
 	var s model.Snapshot
-	if err := json.Unmarshal(b, &s); err != nil {
-		return model.Snapshot{}, err
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil {
+		return model.Snapshot{}, fmt.Errorf("not a snapshot file: %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return model.Snapshot{}, errors.New("not a snapshot file: trailing data after the JSON object")
+	}
+	if s.Cluster.Version == "" && len(s.Apps) == 0 {
+		return model.Snapshot{}, errors.New("not a snapshot file: no cluster version and no apps")
 	}
 	return s, nil
 }

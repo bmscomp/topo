@@ -127,3 +127,20 @@ func TestCompareFileAndContext(t *testing.T) {
 		t.Errorf("output lacks ISO: yes:\n%s", out)
 	}
 }
+
+func TestCompareRejectsNonSnapshotJSON(t *testing.T) {
+	snap := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
+	app, err := run(t, fakeFrom(t, shopYAML), "app", "shop", "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"app": app, "report": `{"iso":true,"gaps":[],"summary":{}}`, "empty": `{}`} {
+		path := filepath.Join(t.TempDir(), name+".json")
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := run(t, noClient(t), "compare", path, snap); err == nil || errors.Is(err, ErrNotIso) {
+			t.Errorf("%s: err = %v, want a load error", name, err)
+		}
+	}
+}
