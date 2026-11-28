@@ -1,10 +1,10 @@
 graph LR
-  subgraph shop_checkout ["shop/checkout (monolith)"]
-    Deployment_shop_checkout["Deployment/checkout"]
+  subgraph shop_2fcheckout ["shop/checkout (monolith)"]
+    Deployment_2fshop_2fcheckout["Deployment/checkout"]
   end
-  subgraph shop_payments ["shop/payments (monolith)"]
-    Deployment_shop_payments["Deployment/payments"]
-    Service_shop_payments["Service/payments"]
+  subgraph shop_2fpayments ["shop/payments (monolith)"]
+    Deployment_2fshop_2fpayments["Deployment/payments"]
+    Service_2fshop_2fpayments["Service/payments"]
   end
-  Deployment_shop_checkout -.->|calls| Service_shop_payments
-  Service_shop_payments -->|selects| Deployment_shop_payments
+  Deployment_2fshop_2fcheckout -.->|calls| Service_2fshop_2fpayments
+  Service_2fshop_2fpayments -->|selects| Deployment_2fshop_2fpayments

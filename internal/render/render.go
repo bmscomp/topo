@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -126,7 +125,7 @@ func apps(w io.Writer, as []model.App, format string) {
 	case "mermaid":
 		fmt.Fprintln(w, "graph LR")
 		for _, a := range as {
-			fmt.Fprintf(w, "  subgraph %s [\"%s/%s (%s)\"]\n", id(a.Namespace+"/"+a.Name), a.Namespace, a.Name, a.Pattern)
+			fmt.Fprintf(w, "  subgraph %s [\"%s\"]\n", id(a.Namespace+"/"+a.Name), quote(a.Namespace+"/"+a.Name+" ("+a.Pattern+")"))
 			mermaidNodes(w, a, "    ")
 			fmt.Fprintln(w, "  end")
 		}
@@ -207,7 +206,7 @@ func report(w io.Writer, r compare.Report, format string) {
 				if v != "" {
 					l += "<br/>" + v
 				}
-				fmt.Fprintf(w, "    %s%d[\"%s\"]:::gap\n", side, i, l)
+				fmt.Fprintf(w, "    %s%d[\"%s\"]:::gap\n", side, i, quote(l))
 			}
 			fmt.Fprintln(w, "  end")
 		}
@@ -232,7 +231,7 @@ func appTree(a model.App) tree {
 
 func mermaidNodes(w io.Writer, a model.App, indent string) {
 	for _, c := range a.Components {
-		fmt.Fprintf(w, "%s%s[\"%s\"]\n", indent, id(c.Key()), label(c, "<br/>"))
+		fmt.Fprintf(w, "%s%s[\"%s\"]\n", indent, id(c.Key()), quote(label(c, "<br/>")))
 	}
 }
 
@@ -270,10 +269,22 @@ func short(a model.App, key string) string {
 	return key
 }
 
-var nonID = regexp.MustCompile(`[^A-Za-z0-9_]`)
+// id is a mermaid node id for key: letters and digits stay, every other byte
+// (also "_") becomes "_" and two hex digits, so distinct keys get distinct ids.
+func id(key string) string {
+	var b strings.Builder
+	for _, c := range []byte(key) {
+		if 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "_%02x", c)
+		}
+	}
+	return b.String()
+}
 
-// id is a mermaid node id for key.
-func id(key string) string { return nonID.ReplaceAllString(key, "_") }
+// quote escapes s for a double-quoted mermaid label.
+func quote(s string) string { return strings.ReplaceAll(s, `"`, "#quot;") }
 
 func dash(s string) string {
 	if s == "" {

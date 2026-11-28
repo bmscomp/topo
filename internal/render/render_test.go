@@ -108,6 +108,39 @@ func TestRenderAppsMermaid(t *testing.T) {
 	}
 }
 
+func TestMermaidIDsUnique(t *testing.T) {
+	for _, p := range [][2]string{{"Deployment/shop/my-api", "Deployment/shop/my.api"}, {"a_b", "a-b"}} {
+		if id(p[0]) == id(p[1]) {
+			t.Errorf("id(%q) = id(%q) = %q", p[0], p[1], id(p[0]))
+		}
+	}
+	// a pinned value: ids must not change between calls or runs
+	if got, want := id("Deployment/shop/my-api"), "Deployment_2fshop_2fmy_2dapi"; got != want {
+		t.Errorf("id = %q, want %q", got, want)
+	}
+}
+
+func TestMermaidEscapesQuotes(t *testing.T) {
+	c := model.Component{Kind: "Deployment", Name: `we"ird`, Namespace: "shop"}
+	as := []model.App{{Name: `we"ird`, Namespace: "shop", Pattern: "monolith", Components: []model.Component{c}}}
+	r := compare.Report{Gaps: []compare.Gap{{Scope: "image", Path: `shop/we"ird`, Kind: compare.Changed, A: `a"`, B: `b"`}}}
+	for _, v := range []any{as, r} {
+		var buf bytes.Buffer
+		if err := Render(&buf, v, "mermaid"); err != nil {
+			t.Fatal(err)
+		}
+		out := buf.String()
+		if !strings.Contains(out, "#quot;") {
+			t.Errorf("no #quot; in:\n%s", out)
+		}
+		for _, l := range strings.Split(out, "\n") {
+			if i, j := strings.Index(l, `["`), strings.LastIndex(l, `"]`); i >= 0 && strings.Contains(l[i+2:j], `"`) {
+				t.Errorf("unescaped quote in label: %s", l)
+			}
+		}
+	}
+}
+
 func TestRenderClusterTable(t *testing.T) {
 	s := snapshot(t)
 	s.Cluster.Nodes = []model.Node{{Name: "topo-a-control-plane", Role: "control-plane", Arch: "arm64", OS: "linux", KubeletVersion: "v1.31.0", Ready: true}}
