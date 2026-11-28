@@ -1,19 +1,24 @@
 digraph {
-  node [shape=box style=filled fillcolor="#ffdddd" color="#cc0000" fontcolor="#660000"]
+  graph [fontname="Helvetica,Arial,sans-serif" fontsize=12]
+  node [fontname="Helvetica,Arial,sans-serif" fontsize=11 shape=box style="rounded,filled" fillcolor="#fbe3e1" color="#b5443b" fontcolor="#5c1d18"]
   subgraph cluster_A {
-    label=A
-    A0 [label="cluster version\nv1.31.0"]
-    A1 [label="image shop/shop/Deployment/api\nghcr.io/acme/api:2.1"]
+    label=A style=rounded color="#c5ccd4"
+    A0 [label="cluster · changed\nversion\nv1.31.0" fillcolor="#fdf0cf" color="#a8791d" fontcolor="#4d3708"]
+    A1 [label="image · changed\nshop/shop/Deployment/api\nghcr.io/acme/api:2.1" fillcolor="#fdf0cf" color="#a8791d" fontcolor="#4d3708"]
     A0 -> A1 [style=invis]
-    A2 [label="component shop/shop/Deployment/redis"]
+    A2 [label="component · only in A\nshop/shop/Deployment/redis"]
     A1 -> A2 [style=invis]
-    A3 [label="edge shop/shop/Service/redis→Deployment/redis selects"]
+    A3 [label="edge · only in A\nshop/shop/Service/redis→Deployment/redis selects"]
     A2 -> A3 [style=invis]
   }
   subgraph cluster_B {
-    label=B
-    B0 [label="cluster version\nv1.32.0"]
-    B1 [label="image shop/shop/Deployment/api\nghcr.io/acme/api:2.2"]
+    label=B style=rounded color="#c5ccd4"
+    B0 [label="cluster · changed\nversion\nv1.32.0" fillcolor="#fdf0cf" color="#a8791d" fontcolor="#4d3708"]
+    B1 [label="image · changed\nshop/shop/Deployment/api\nghcr.io/acme/api:2.2" fillcolor="#fdf0cf" color="#a8791d" fontcolor="#4d3708"]
     B0 -> B1 [style=invis]
+    B2 [label="not in B" style="rounded,dashed" color="#a3adb8" fontcolor="#7b8794"]
+    B1 -> B2 [style=invis]
+    B3 [label="not in B" style="rounded,dashed" color="#a3adb8" fontcolor="#7b8794"]
+    B2 -> B3 [style=invis]
   }
 }

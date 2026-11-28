@@ -66,8 +66,12 @@ file, issue or PR description and GitHub draws it, as in [example 3](examples.md
 side.
 
 **dot** is the same graph for [Graphviz](https://graphviz.org/), for diagrams too big for Mermaid
-or wanted as SVG or PNG: `kubectl topo apps -o dot | dot -Tsvg > apps.svg`. Inferred calls are
-dashed, every app is a cluster box, and `compare -o dot` draws the gaps of each side.
+or wanted as SVG or PNG: `kubectl topo apps -o dot | dot -Tsvg > apps.svg`. The shape says what a
+component is: databases, caches and volumes are cylinders, queues are pipes, ConfigMaps and
+Secrets are notes, external Services have a dashed outline, and Services, Ingresses and
+autoscalers are pale so the workloads stand out. Requests (`routes`, `calls`) are blue, inferred
+calls dashed, mounts dotted. Every app is a box. `compare -o dot` puts A and B side by side, one
+row per gap: changed in amber, a gap on one side only in red with a dashed "not in" slot opposite.
 
 **json** and **yaml** are for scripts. In them, edges name their ends as `Kind/namespace/name`;
 the table and tree drop the app's own namespace. Some queries that are handy on a new cluster:

@@ -1,15 +1,19 @@
 digraph {
-  rankdir=LR
-  node [shape=box]
+  rankdir=LR nodesep=0.3 ranksep=0.6
+  graph [fontname="Helvetica,Arial,sans-serif" fontsize=12]
+  node [fontname="Helvetica,Arial,sans-serif" fontsize=11 shape=box style="rounded,filled" fillcolor="#e8edf3" color="#5b6b7f" fontcolor="#1f2933"]
+  edge [fontname="Helvetica,Arial,sans-serif" fontsize=10 color="#7b8794" fontcolor="#3e4c59" arrowsize=0.7]
   subgraph "cluster_shop/checkout" {
     label="shop/checkout (monolith)"
-    "Deployment/shop/checkout" [label="Deployment/checkout"]
+    style="rounded,filled" fillcolor="#f6f7f9" color="#c5ccd4" labeljust=l
+    "Deployment/shop/checkout" [label="Deployment/checkout" style=rounded color="#a3adb8" fontcolor="#52606d"]
   }
   subgraph "cluster_shop/payments" {
     label="shop/payments (monolith)"
-    "Deployment/shop/payments" [label="Deployment/payments"]
-    "Service/shop/payments" [label="Service/payments"]
+    style="rounded,filled" fillcolor="#f6f7f9" color="#c5ccd4" labeljust=l
+    "Deployment/shop/payments" [label="Deployment/payments" style=rounded color="#a3adb8" fontcolor="#52606d"]
+    "Service/shop/payments" [label="Service/payments" style=rounded color="#a3adb8" fontcolor="#52606d"]
   }
-  "Deployment/shop/checkout" -> "Service/shop/payments" [label="calls" style=dashed]
+  "Deployment/shop/checkout" -> "Service/shop/payments" [label="calls" color="#3d6a99" fontcolor="#3d6a99" penwidth=1.3 style=dashed]
   "Service/shop/payments" -> "Deployment/shop/payments" [label="selects"]
 }

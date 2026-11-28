@@ -1,11 +1,12 @@
 digraph {
-  node [shape=box style=filled fillcolor="#ffdddd" color="#cc0000" fontcolor="#660000"]
+  graph [fontname="Helvetica,Arial,sans-serif" fontsize=12]
+  node [fontname="Helvetica,Arial,sans-serif" fontsize=11 shape=box style="rounded,filled" fillcolor="#fbe3e1" color="#b5443b" fontcolor="#5c1d18"]
   subgraph cluster_A {
-    label=A
+    label=A style=rounded color="#c5ccd4"
     A_none [style=invis]
   }
   subgraph cluster_B {
-    label=B
+    label=B style=rounded color="#c5ccd4"
     B_none [style=invis]
   }
 }

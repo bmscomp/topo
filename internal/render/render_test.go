@@ -218,7 +218,7 @@ func TestRenderAppsDotSharedComponentOnce(t *testing.T) {
 	if err := Render(&buf, as, "dot"); err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(buf.String(), `"ConfigMap/shop/common" [label="ConfigMap/common"]`); n != 1 {
+	if n := strings.Count(buf.String(), `"ConfigMap/shop/common" [label="ConfigMap/common"`); n != 1 {
 		t.Errorf("shared ConfigMap declared %d times, want 1:\n%s", n, buf.String())
 	}
 }

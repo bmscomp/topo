@@ -134,10 +134,10 @@ func apps(w io.Writer, as []model.App, format string) {
 			mermaidEdges(w, a)
 		}
 	case "dot":
-		fmt.Fprintln(w, "digraph {\n  rankdir=LR\n  node [shape=box]")
+		fmt.Fprintln(w, "digraph {\n"+dotHead)
 		seen := map[string]bool{} // Graphviz warns on a node in two clusters; a shared ConfigMap stays in its first app
 		for _, a := range as {
-			fmt.Fprintf(w, "  subgraph %s {\n    label=%s\n", dotQuote("cluster_"+a.Namespace+"/"+a.Name), dotQuote(a.Namespace+"/"+a.Name+" ("+a.Pattern+")"))
+			fmt.Fprintf(w, "  subgraph %s {\n    label=%s\n    style=\"rounded,filled\" fillcolor=\"#f6f7f9\" color=\"#c5ccd4\" labeljust=l\n", dotQuote("cluster_"+a.Namespace+"/"+a.Name), dotQuote(a.Namespace+"/"+a.Name+" ("+a.Pattern+")"))
 			dotNodes(w, a, "    ", seen)
 			fmt.Fprintln(w, "  }")
 		}
@@ -175,7 +175,7 @@ func app(w io.Writer, a model.App, format string) {
 		mermaidNodes(w, a, "  ")
 		mermaidEdges(w, a)
 	case "dot":
-		fmt.Fprintf(w, "digraph %s {\n  rankdir=LR\n  node [shape=box]\n", dotQuote(a.Namespace+"/"+a.Name))
+		fmt.Fprintf(w, "digraph %s {\n%s\n  label=%s labelloc=t labeljust=l\n", dotQuote(a.Namespace+"/"+a.Name), dotHead, dotQuote(a.Namespace+"/"+a.Name+" ("+a.Pattern+")"))
 		dotNodes(w, a, "  ", map[string]bool{})
 		dotEdges(w, a)
 		fmt.Fprintln(w, "}")
@@ -232,31 +232,35 @@ func report(w io.Writer, r compare.Report, format string) {
 		}
 		fmt.Fprintln(w, "  classDef gap fill:#fdd,stroke:#c00,color:#600")
 	case "dot":
-		// top to bottom, so A and B sit side by side; invisible edges keep each side's gaps in order
-		fmt.Fprintln(w, "digraph {\n  node [shape=box style=filled fillcolor=\"#ffdddd\" color=\"#cc0000\" fontcolor=\"#660000\"]")
+		// top to bottom, so A and B sit side by side; gap i is row i on both sides, held in order by
+		// invisible edges, and the side without it shows a dashed "not in" slot
+		fmt.Fprintln(w, "digraph {\n  graph [fontname=\""+dotFont+"\" fontsize=12]\n  node [fontname=\""+dotFont+"\" fontsize=11 shape=box style=\"rounded,filled\" fillcolor=\"#fbe3e1\" color=\"#b5443b\" fontcolor=\"#5c1d18\"]")
 		for _, side := range []string{"A", "B"} {
-			fmt.Fprintf(w, "  subgraph cluster_%s {\n    label=%s\n", side, side)
-			prev := ""
+			fmt.Fprintf(w, "  subgraph cluster_%s {\n    label=%s style=rounded color=\"#c5ccd4\"\n", side, side)
 			for i, g := range r.Gaps {
-				missing, v := compare.MissingInA, g.A
+				kind, v, style := "changed", g.A, ` fillcolor="#fdf0cf" color="#a8791d" fontcolor="#4d3708"`
 				if side == "B" {
-					missing, v = compare.MissingInB, g.B
+					v = g.B
 				}
-				if g.Kind == missing {
-					continue
+				switch g.Kind {
+				case compare.MissingInA:
+					kind, style = "only in B", ""
+				case compare.MissingInB:
+					kind, style = "only in A", ""
 				}
-				l := g.Scope + " " + g.Path
+				l := g.Scope + " · " + kind + "\n" + g.Path
 				if v != "" {
 					l += "\n" + v
 				}
-				cur := fmt.Sprintf("%s%d", side, i)
-				fmt.Fprintf(w, "    %s [label=%s]\n", cur, dotQuote(l))
-				if prev != "" {
-					fmt.Fprintf(w, "    %s -> %s [style=invis]\n", prev, cur)
+				if g.Kind == compare.MissingInA && side == "A" || g.Kind == compare.MissingInB && side == "B" {
+					l, style = "not in "+side, ` style="rounded,dashed" color="#a3adb8" fontcolor="#7b8794"`
 				}
-				prev = cur
+				fmt.Fprintf(w, "    %s%d [label=%s%s]\n", side, i, dotQuote(l), style)
+				if i > 0 {
+					fmt.Fprintf(w, "    %s%d -> %s%d [style=invis]\n", side, i-1, side, i)
+				}
 			}
-			if prev == "" {
+			if len(r.Gaps) == 0 {
 				fmt.Fprintf(w, "    %s_none [style=invis]\n", side) // Graphviz drops a cluster with no nodes
 			}
 			fmt.Fprintln(w, "  }")
@@ -302,18 +306,53 @@ func dotNodes(w io.Writer, a model.App, indent string, seen map[string]bool) {
 			continue
 		}
 		seen[c.Key()] = true
-		fmt.Fprintf(w, "%s%s [label=%s]\n", indent, dotQuote(c.Key()), dotQuote(label(c, "\n")))
+		fmt.Fprintf(w, "%s%s [label=%s%s]\n", indent, dotQuote(c.Key()), dotQuote(label(c, "\n")), dotRole[c.Role])
 	}
 }
 
 func dotEdges(w io.Writer, a model.App) {
 	for _, e := range a.Edges {
-		style := ""
+		style := dotEdge[e.Type]
 		if e.Inferred {
-			style = " style=dashed"
+			style += " style=dashed"
 		}
 		fmt.Fprintf(w, "  %s -> %s [label=%s%s]\n", dotQuote(e.From), dotQuote(e.To), dotQuote(string(e.Type)), style)
 	}
+}
+
+// dotHead sets the shared look: workloads default to a rounded slate box, dotRole overrides by role.
+const dotHead = `  rankdir=LR nodesep=0.3 ranksep=0.6
+  graph [fontname="` + dotFont + `" fontsize=12]
+  node [fontname="` + dotFont + `" fontsize=11 shape=box style="rounded,filled" fillcolor="#e8edf3" color="#5b6b7f" fontcolor="#1f2933"]
+  edge [fontname="` + dotFont + `" fontsize=10 color="#7b8794" fontcolor="#3e4c59" arrowsize=0.7]`
+
+// dotFont falls back to Arial, then any sans-serif, where Helvetica is missing.
+const dotFont = "Helvetica,Arial,sans-serif"
+
+// dotRole draws what a component is: data as cylinders, queues as pipes, config as notes,
+// external as a dashed outline, and Services/Ingress/HPA (no role) as light outlines.
+var dotRole = map[model.Role]string{
+	model.RoleEntrypoint: ` fillcolor="#dbe7f5" color="#3d6a99"`,
+	model.RoleFrontend:   ` fillcolor="#dbe7f5" color="#3d6a99"`,
+	model.RoleBackend:    ` fillcolor="#dcefe4" color="#3b7a57"`,
+	model.RoleWorker:     ` fillcolor="#f8ead6" color="#9a6a24"`,
+	model.RoleJob:        ` fillcolor="#f8ead6" color="#9a6a24" peripheries=2`,
+	model.RoleDatabase:   ` shape=cylinder style=filled fillcolor="#e6e0f2" color="#5e4b8b"`,
+	model.RoleCache:      ` shape=cylinder style=filled fillcolor="#f6dfe6" color="#94455e"`,
+	model.RoleStorage:    ` shape=cylinder style=filled fillcolor="#e9e9e9" color="#6b6b6b"`,
+	model.RoleQueue:      ` shape=cds margin="0.35,0.08" style=filled fillcolor="#d9eeee" color="#2f7373"`,
+	model.RoleConfig:     ` shape=note style=filled fillcolor="#fbf6dc" color="#8f8240"`,
+	model.RoleExternal:   ` style="rounded,dashed" color="#7b8794" fontcolor="#52606d"`,
+	"":                   ` style=rounded color="#a3adb8" fontcolor="#52606d"`,
+}
+
+// dotEdge colors an interaction by type; calls are dashed as they are inferred.
+var dotEdge = map[model.EdgeType]string{
+	model.EdgeCalls:  ` color="#3d6a99" fontcolor="#3d6a99" penwidth=1.3`,
+	model.EdgeRoutes: ` color="#3d6a99" fontcolor="#3d6a99" penwidth=1.3`,
+	model.EdgeMounts: ` color="#8f8240" fontcolor="#6e6330" style=dotted`,
+	model.EdgeScales: ` color="#9a6a24" fontcolor="#7a5418" arrowhead=empty`,
+	model.EdgeAllows: ` color="#3b7a57" fontcolor="#3b7a57" arrowhead=onormal`,
 }
 
 // label is "Kind/name", then "(role)" and the images, joined by sep.
