@@ -40,7 +40,7 @@ func Diff(a, b model.Snapshot, o config.CompareOptions) Report {
 	r.changed("cluster", "version", a.Cluster.Version, b.Cluster.Version)
 	r.changed("cluster", "nodes", strconv.Itoa(len(a.Cluster.Nodes)), strconv.Itoa(len(b.Cluster.Nodes)))
 	r.changed("cluster", "arch", archs(a.Cluster), archs(b.Cluster))
-	appsA, appsB := apps(a, o.MatchByName), apps(b, o.MatchByName)
+	appsA, appsB := apps(a, b, o.MatchByName)
 	for _, k := range union(appsA, appsB) {
 		x, inA := appsA[k]
 		y, inB := appsB[k]
@@ -113,29 +113,53 @@ func union[V any](a, b map[string]V) []string {
 	return slices.Compact(ks)
 }
 
-// apps keys apps by "namespace/name". With matchByName the key is the name alone
-// ("ns:" for unlabeled "ns:<namespace>" apps), unless that name repeats in s:
-// then it keeps "namespace/name" so no app is dropped.
-func apps(s model.Snapshot, matchByName bool) map[string]model.App {
-	name := func(a model.App) string {
-		if strings.HasPrefix(a.Name, "ns:") {
-			return "ns:"
+// apps keys the apps of a and b by "namespace/name". With matchByName the key is the
+// name alone when it occurs at most once in each snapshot; a name repeated on either
+// side keeps "namespace/name" on both, so no app is dropped or split. When each side
+// has exactly one unlabeled "ns:<namespace>" app the other side lacks (shop-prod vs
+// shop-staging), both are keyed "ns:" so they pair.
+func apps(a, b model.Snapshot, matchByName bool) (map[string]model.App, map[string]model.App) {
+	ca, cb := names(a), names(b)
+	la, lb := unmatched(a, cb), unmatched(b, ca)
+	key := func(s model.Snapshot, lone string) map[string]model.App {
+		m := map[string]model.App{}
+		for _, x := range s.Apps {
+			k := x.Namespace + "/" + x.Name
+			switch {
+			case !matchByName || ca[x.Name] > 1 || cb[x.Name] > 1:
+			case la != "" && lb != "" && x.Name == lone:
+				k = "ns:"
+			default:
+				k = x.Name
+			}
+			m[k] = x
 		}
-		return a.Name
+		return m
 	}
-	count := map[string]int{}
-	for _, a := range s.Apps {
-		count[name(a)]++
+	return key(a, la), key(b, lb)
+}
+
+// names counts the apps of s by name.
+func names(s model.Snapshot) map[string]int {
+	c := map[string]int{}
+	for _, x := range s.Apps {
+		c[x.Name]++
 	}
-	m := map[string]model.App{}
-	for _, a := range s.Apps {
-		k := a.Namespace + "/" + a.Name
-		if matchByName && count[name(a)] == 1 {
-			k = name(a)
+	return c
+}
+
+// unmatched returns the name of the only unlabeled app of s whose name other lacks, or "".
+func unmatched(s model.Snapshot, other map[string]int) string {
+	n := ""
+	for _, x := range s.Apps {
+		if strings.HasPrefix(x.Name, "ns:") && other[x.Name] == 0 {
+			if n != "" {
+				return ""
+			}
+			n = x.Name
 		}
-		m[k] = a
 	}
-	return m
+	return n
 }
 
 // components keys an app's components by "Kind/name".

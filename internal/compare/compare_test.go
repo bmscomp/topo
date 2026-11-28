@@ -105,8 +105,22 @@ func TestDiffMatchByName(t *testing.T) {
 	// Unlabeled workloads form app "ns:<namespace>", which must match across namespaces too.
 	const unlabeled = "../../testdata/unlabeled.yaml"
 	a, b = build(loadIn(t, unlabeled, "misc", "shop-prod")), build(loadIn(t, unlabeled, "misc", "shop-staging"))
-	if r := Diff(a, b, config.CompareOptions{MatchByName: true}); !r.Iso || len(r.Gaps) != 0 {
+	o := config.CompareOptions{MatchByName: true}
+	if r := Diff(a, b, o); !r.Iso || len(r.Gaps) != 0 {
 		t.Errorf("MatchByName unlabeled: iso = %v, gaps = %+v; want iso", r.Iso, r.Gaps)
+	}
+	// Another unlabeled namespace on both sides (local-path-storage on kind) must not stop the pairing.
+	lpp := model.App{Namespace: "local-path-storage", Name: "ns:local-path-storage", Components: []model.Component{
+		{Kind: "Deployment", Name: "local-path-provisioner", Namespace: "local-path-storage", Images: []string{"lpp:1"}},
+	}}
+	a.Apps, b.Apps = append(a.Apps, lpp), append(b.Apps, lpp)
+	if r := Diff(a, b, o); !r.Iso || len(r.Gaps) != 0 {
+		t.Errorf("MatchByName unlabeled + local-path-storage: iso = %v, gaps = %+v; want iso", r.Iso, r.Gaps)
+	}
+	a.Apps = []model.App{lpp}
+	want := []Gap{{Scope: "app", Path: "ns:shop-staging", Kind: MissingInA}}
+	if r := Diff(a, b, o); r.Iso || !slices.Equal(r.Gaps, want) {
+		t.Errorf("MatchByName only local-path-storage in A: iso = %v, gaps = %+v; want not iso, %+v", r.Iso, r.Gaps, want)
 	}
 }
 
@@ -124,6 +138,13 @@ func TestDiffMatchByNameRepeatedName(t *testing.T) {
 	b.Apps = b.Apps[:1]
 	if r := Diff(a, b, o); r.Iso || !hasGap(r, Gap{Scope: "app", Path: "team-b/redis", Kind: MissingInB}) {
 		t.Errorf("iso = %v, gaps = %+v; want team-b/redis missing_in_b", r.Iso, r.Gaps)
+	}
+	// Once in A, twice in B: both sides keep namespaces, so team-a/redis is still compared.
+	a.Apps = []model.App{redis("team-a", "redis:6")}
+	b.Apps = []model.App{redis("team-a", "redis:5"), redis("team-b", "redis:7")}
+	gaps := []Gap{want, {Scope: "app", Path: "team-b/redis", Kind: MissingInA}}
+	if r := Diff(a, b, o); r.Iso || !slices.Equal(r.Gaps, gaps) {
+		t.Errorf("asymmetric: iso = %v, gaps = %+v; want not iso, %+v", r.Iso, r.Gaps, gaps)
 	}
 }
 
