@@ -1,0 +1,142 @@
+package compare
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/bmscomp/kubectl-topo/internal/collect"
+	"github.com/bmscomp/kubectl-topo/internal/config"
+	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/kubectl-topo/internal/testutil"
+	"github.com/bmscomp/kubectl-topo/internal/topo"
+)
+
+const shopYAML = "../../testdata/shop.yaml"
+
+func shop(t *testing.T) collect.Resources { return testutil.LoadResources(t, shopYAML) }
+
+func build(r collect.Resources) model.Snapshot { return topo.Build(r, config.Default()) }
+
+func hasGap(r Report, g Gap) bool { return slices.Contains(r.Gaps, g) }
+
+func TestDiffIdentical(t *testing.T) {
+	r := Diff(build(shop(t)), build(shop(t)), config.CompareOptions{})
+	if !r.Iso || len(r.Gaps) != 0 {
+		t.Errorf("iso = %v, gaps = %+v; want iso, no gaps", r.Iso, r.Gaps)
+	}
+}
+
+func TestDiffImageTag(t *testing.T) {
+	b := shop(t)
+	for i := range b.Deployments {
+		if b.Deployments[i].Name == "api" {
+			b.Deployments[i].Spec.Template.Spec.Containers[0].Image = "ghcr.io/acme/api:2.2"
+		}
+	}
+	r := Diff(build(shop(t)), build(b), config.CompareOptions{})
+	want := Gap{Scope: "image", Path: "shop/shop/Deployment/api", Kind: Changed, A: "ghcr.io/acme/api:2.1", B: "ghcr.io/acme/api:2.2"}
+	if r.Iso || !slices.Equal(r.Gaps, []Gap{want}) {
+		t.Errorf("iso = %v, gaps = %+v; want not iso, [%+v]", r.Iso, r.Gaps, want)
+	}
+	if r.Summary["image"] != 1 {
+		t.Errorf("summary = %v, want image: 1", r.Summary)
+	}
+	if r := Diff(build(shop(t)), build(b), config.CompareOptions{IgnoreTags: true}); !r.Iso || len(r.Gaps) != 0 {
+		t.Errorf("IgnoreTags: iso = %v, gaps = %+v; want iso", r.Iso, r.Gaps)
+	}
+}
+
+func TestDiffMissingComponent(t *testing.T) {
+	b := shop(t)
+	b.Deployments = slices.DeleteFunc(b.Deployments, func(d appsv1.Deployment) bool { return d.Name == "redis" })
+	r := Diff(build(shop(t)), build(b), config.CompareOptions{})
+	for _, g := range []Gap{
+		{Scope: "component", Path: "shop/shop/Deployment/redis", Kind: MissingInB},
+		{Scope: "edge", Path: "shop/shop/Service/redis→Deployment/redis selects", Kind: MissingInB},
+	} {
+		if !hasGap(r, g) {
+			t.Errorf("missing gap %+v in %+v", g, r.Gaps)
+		}
+	}
+	if r.Iso {
+		t.Error("iso = true, want false")
+	}
+}
+
+func TestDiffPatternChange(t *testing.T) {
+	b := shop(t)
+	b.Deployments = slices.DeleteFunc(b.Deployments, func(d appsv1.Deployment) bool { return d.Name == "worker" })
+	b.StatefulSets = slices.DeleteFunc(b.StatefulSets, func(s appsv1.StatefulSet) bool { return s.Name == "rabbitmq" })
+	b.Services = slices.DeleteFunc(b.Services, func(s corev1.Service) bool { return s.Name == "rabbitmq" })
+	r := Diff(build(shop(t)), build(b), config.CompareOptions{})
+	if g := (Gap{Scope: "pattern", Path: "shop/shop", Kind: Changed, A: "event-driven", B: "n-tier"}); !hasGap(r, g) {
+		t.Errorf("missing gap %+v in %+v", g, r.Gaps)
+	}
+}
+
+// shopIn loads the shop fixture with every object moved to namespace ns.
+func shopIn(t *testing.T, ns string) collect.Resources {
+	data, err := os.ReadFile(shopYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "shop.yaml")
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "namespace: shop\n", "namespace: "+ns+"\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return testutil.LoadResources(t, path)
+}
+
+func TestDiffMatchByName(t *testing.T) {
+	a, b := build(shopIn(t, "shop-prod")), build(shopIn(t, "shop-staging"))
+	r := Diff(a, b, config.CompareOptions{})
+	if r.Iso || !hasGap(r, Gap{Scope: "app", Path: "shop-prod/shop", Kind: MissingInB}) || !hasGap(r, Gap{Scope: "app", Path: "shop-staging/shop", Kind: MissingInA}) {
+		t.Errorf("without MatchByName: iso = %v, gaps = %+v; want both apps missing", r.Iso, r.Gaps)
+	}
+	if r := Diff(a, b, config.CompareOptions{MatchByName: true}); !r.Iso || len(r.Gaps) != 0 {
+		t.Errorf("MatchByName: iso = %v, gaps = %+v; want iso", r.Iso, r.Gaps)
+	}
+}
+
+func TestDiffClusterVersionNotBreakingIso(t *testing.T) {
+	a, b := build(shop(t)), build(shop(t))
+	a.Cluster.Version, b.Cluster.Version = "v1.31.0", "v1.32.0"
+	r := Diff(a, b, config.CompareOptions{})
+	want := Gap{Scope: "cluster", Path: "version", Kind: Changed, A: "v1.31.0", B: "v1.32.0"}
+	if !r.Iso || !slices.Equal(r.Gaps, []Gap{want}) {
+		t.Errorf("iso = %v, gaps = %+v; want iso, [%+v]", r.Iso, r.Gaps, want)
+	}
+}
+
+func TestDiffIgnoreKinds(t *testing.T) {
+	b := shop(t)
+	b.HPAs = nil
+	if r := Diff(build(shop(t)), build(b), config.CompareOptions{}); r.Iso {
+		t.Error("without IgnoreKinds: iso = true, want false")
+	}
+	if r := Diff(build(shop(t)), build(b), config.CompareOptions{IgnoreKinds: []string{"HorizontalPodAutoscaler"}}); !r.Iso || len(r.Gaps) != 0 {
+		t.Errorf("IgnoreKinds: iso = %v, gaps = %+v; want iso", r.Iso, r.Gaps)
+	}
+}
+
+func TestDiffReplicas(t *testing.T) {
+	b := build(shop(t))
+	for i, c := range b.Apps[0].Components {
+		if c.Key() == "Deployment/shop/worker" {
+			b.Apps[0].Components[i].Replicas = 5
+		}
+	}
+	r := Diff(build(shop(t)), b, config.CompareOptions{})
+	if want := (Gap{Scope: "replicas", Path: "shop/shop/Deployment/worker", Kind: Changed, A: "3", B: "5"}); r.Iso || !slices.Equal(r.Gaps, []Gap{want}) {
+		t.Errorf("gaps = %+v, want [%+v]", r.Gaps, want)
+	}
+	if r := Diff(build(shop(t)), b, config.CompareOptions{IgnoreReplicas: true}); !r.Iso {
+		t.Errorf("IgnoreReplicas: gaps = %+v, want iso", r.Gaps)
+	}
+}
