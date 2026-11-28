@@ -347,7 +347,7 @@ jobs:
       - name: Install kubectl-topo
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSL https://github.com/bmscomp/topo/releases/download/v0.3.0/kubectl-topo_linux_amd64.tar.gz \
+          curl -fsSL https://github.com/bmscomp/topo/releases/download/v0.3.1/kubectl-topo_linux_amd64.tar.gz \
             | tar -xz -C "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Compare prod with the release snapshot
