@@ -171,8 +171,9 @@ func TestRenderClusterTable(t *testing.T) {
 	golden(t, s, "table")
 }
 
-func TestRenderReportTable(t *testing.T)   { golden(t, shopReport(t), "table") }
-func TestRenderReportMermaid(t *testing.T) { golden(t, shopReport(t), "mermaid") }
+func TestRenderReportTable(t *testing.T)    { golden(t, shopReport(t), "table") }
+func TestRenderReportTableIso(t *testing.T) { golden(t, compare.Report{Iso: true}, "table") }
+func TestRenderReportMermaid(t *testing.T)  { golden(t, shopReport(t), "mermaid") }
 
 func TestRenderUnknownFormat(t *testing.T) {
 	err := Render(io.Discard, shopApp(t), "xml")

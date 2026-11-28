@@ -521,8 +521,6 @@ cluster, it is iso (exit 0):
 
 ```text
 $ kubectl topo compare prod.json prod
-SCOPE   PATH   KIND   A   B
-
 ISO: yes
 ```
 

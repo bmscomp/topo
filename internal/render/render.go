@@ -190,11 +190,14 @@ func report(w io.Writer, r compare.Report, format string) {
 	}
 	switch format {
 	case "table":
-		fmt.Fprintln(w, "SCOPE\tPATH\tKIND\tA\tB")
-		for _, g := range r.Gaps {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", g.Scope, g.Path, g.Kind, dash(g.A), dash(g.B))
+		if len(r.Gaps) > 0 {
+			fmt.Fprintln(w, "SCOPE\tPATH\tKIND\tA\tB")
+			for _, g := range r.Gaps {
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", g.Scope, g.Path, g.Kind, dash(g.A), dash(g.B))
+			}
+			fmt.Fprintln(w)
 		}
-		fmt.Fprintf(w, "\nISO: %s\n", iso)
+		fmt.Fprintf(w, "ISO: %s\n", iso)
 	case "tree":
 		t := tree{label: "ISO: " + iso}
 		for _, g := range r.Gaps {
