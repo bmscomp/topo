@@ -90,6 +90,9 @@ func Edges(app *model.App, r collect.Resources, cfg config.Config) []model.Edge 
 		return keys
 	}
 	for _, np := range r.NetworkPolicies {
+		if np.Namespace != app.Namespace {
+			continue // peers are same-namespace and every source is in app.Namespace, so a foreign policy adds nothing
+		}
 		dsts := podsIn(np.Namespace, &np.Spec.PodSelector)
 		for _, rule := range np.Spec.Ingress {
 			for _, peer := range rule.From {

@@ -2,6 +2,7 @@ package topo
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -140,6 +141,26 @@ func TestEdgesNetworkPolicyAllows(t *testing.T) {
 	}
 	if want := []string{"Deployment/shop/frontend→Deployment/shop/api allows"}; !slices.Equal(allows, want) {
 		t.Errorf("allows edges = %v, want %v", allows, want)
+	}
+}
+
+// Build calls Edges once per app, so scanning every cluster policy per app is cubic on multi-tenant clusters.
+func TestEdgesSkipsForeignNetworkPolicies(t *testing.T) {
+	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
+	app := GroupApps(r, config.Default())["shop/shop"]
+	base := testing.AllocsPerRun(10, func() { Edges(app, r, config.Default()) })
+	sel := &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": "api"}}
+	for i := range 100 {
+		r.NetworkPolicies = append(r.NetworkPolicies, networkingv1.NetworkPolicy{
+			ObjectMeta: metav1.ObjectMeta{Name: "np", Namespace: "tenant-" + strconv.Itoa(i)},
+			Spec: networkingv1.NetworkPolicySpec{
+				PodSelector: *sel,
+				Ingress:     []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{PodSelector: sel}}}},
+			},
+		})
+	}
+	if got := testing.AllocsPerRun(10, func() { Edges(app, r, config.Default()) }); got != base {
+		t.Errorf("Edges allocs = %v with 100 policies in other namespaces, want %v: foreign policies are evaluated", got, base)
 	}
 }
 
