@@ -2,8 +2,10 @@ package topo
 
 import (
 	"cmp"
+	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -57,6 +59,29 @@ func TestBuildNodes(t *testing.T) {
 	}
 	if !slices.Equal(s.Cluster.Namespaces, []string{"default"}) {
 		t.Errorf("namespaces = %v", s.Cluster.Namespaces)
+	}
+}
+
+// Empty lists marshal as [] so jq '.apps[]' and the like work on any cluster.
+func TestBuildEmptyListsMarshalAsArrays(t *testing.T) {
+	for name, tc := range map[string]struct {
+		r    collect.Resources
+		want []string
+	}{
+		"empty cluster": {collect.Resources{}, []string{`"nodes":[]`, `"namespaces":[]`, `"apps":[]`, `"warnings":[]`}},
+		// lonely has no ports and no Service, so no edges
+		"unlabeled": {testutil.LoadResources(t, "../../testdata/unlabeled.yaml"), []string{`"ports":[]`, `"edges":[]`}},
+		"shop":      {testutil.LoadResources(t, "../../testdata/shop.yaml"), []string{`"images":[]`}}, // Services, Ingress, ConfigMap
+	} {
+		b, err := json.Marshal(Build(tc.r, config.Default()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s: json lacks %s: %s", name, want, b)
+			}
+		}
 	}
 }
 

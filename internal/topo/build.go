@@ -16,7 +16,12 @@ import (
 // Build turns collected resources into a Snapshot: apps sorted by namespace and name,
 // components by Key, each with edges, roles and pattern.
 func Build(r collect.Resources, cfg config.Config) model.Snapshot {
-	s := model.Snapshot{Cluster: model.ClusterInfo{Context: r.Context, Version: r.Version}}
+	// every list non-nil, so -o json/yaml print [] rather than null
+	s := model.Snapshot{
+		Cluster:  model.ClusterInfo{Context: r.Context, Version: r.Version, Nodes: []model.Node{}, Namespaces: []string{}},
+		Apps:     []model.App{},
+		Warnings: []string{},
+	}
 	for _, n := range r.Nodes {
 		s.Cluster.Nodes = append(s.Cluster.Nodes, node(n))
 	}

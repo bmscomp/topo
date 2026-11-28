@@ -94,6 +94,6 @@ func (o *root) snapshot(ctx context.Context, cfg config.Config, name string) (mo
 	}
 	r.Context = name // shortcut: "" for the current context, resolve its name if snapshots need it
 	s := topo.Build(r, cfg)
-	s.Warnings = warnings
+	s.Warnings = append(s.Warnings, warnings...) // keeps Build's [] when there are none
 	return s, nil
 }

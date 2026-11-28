@@ -109,6 +109,13 @@ func TestClusterNamespaceShowsOnlyThatNamespace(t *testing.T) {
 	}
 }
 
+func TestSnapshotNoWarningsIsEmptyList(t *testing.T) {
+	out, err := run(t, fakeFrom(t, shopYAML), "snapshot")
+	if err != nil || !strings.Contains(out, `"warnings": []`) {
+		t.Errorf("err = %v, output lacks \"warnings\": []:\n%s", err, out)
+	}
+}
+
 func TestCompareSnapshotFiles(t *testing.T) {
 	a := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
 	r := testutil.LoadResources(t, shopYAML)

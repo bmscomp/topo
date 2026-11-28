@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,6 +30,16 @@ func TestDiffIdentical(t *testing.T) {
 	r := Diff(build(shop(t)), build(shop(t)), config.CompareOptions{})
 	if !r.Iso || len(r.Gaps) != 0 {
 		t.Errorf("iso = %v, gaps = %+v; want iso, no gaps", r.Iso, r.Gaps)
+	}
+	// jq '.gaps[]' fails on null
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"gaps":[]`, `"summary":{}`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("json lacks %s: %s", want, b)
+		}
 	}
 }
 

@@ -36,7 +36,7 @@ type Report struct {
 
 // Diff compares a and b. Cluster gaps are reported but only app-level gaps break iso.
 func Diff(a, b model.Snapshot, o config.CompareOptions) Report {
-	r := Report{Summary: map[string]int{}}
+	r := Report{Gaps: []Gap{}, Summary: map[string]int{}} // [] not null in json: jq '.gaps[]'
 	r.changed("cluster", "version", a.Cluster.Version, b.Cluster.Version)
 	r.changed("cluster", "nodes", strconv.Itoa(len(a.Cluster.Nodes)), strconv.Itoa(len(b.Cluster.Nodes)))
 	r.changed("cluster", "arch", archs(a.Cluster), archs(b.Cluster))

@@ -180,7 +180,14 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 	add := func(name string, c model.Component) {
 		key := c.Namespace + "/" + name
 		if apps[key] == nil {
-			apps[key] = &model.App{Name: name, Namespace: c.Namespace}
+			apps[key] = &model.App{Name: name, Namespace: c.Namespace, Edges: []model.Edge{}}
+		}
+		// every component passes here: non-nil lists print [] rather than null in -o json/yaml
+		if c.Images == nil {
+			c.Images = []string{}
+		}
+		if c.Ports == nil {
+			c.Ports = []int32{}
 		}
 		if !seen[key+"|"+c.Key()] {
 			seen[key+"|"+c.Key()] = true
