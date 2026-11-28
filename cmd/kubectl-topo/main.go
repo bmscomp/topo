@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 	"k8s.io/client-go/kubernetes"
@@ -12,9 +13,12 @@ import (
 	"github.com/bmscomp/kubectl-topo/internal/cli"
 )
 
-var version = "dev" // set with -ldflags "-X main.version=..."
+var version = "dev" // set with -ldflags "-X main.version=..."; go install leaves it, so main reads the module version
 
 func main() {
+	if bi, ok := debug.ReadBuildInfo(); ok && version == "dev" && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		version = bi.Main.Version
+	}
 	os.Exit(run(os.Args[1:], genericiooptions.IOStreams{In: os.Stdin, Out: os.Stdout, ErrOut: os.Stderr}, nil))
 }
 
