@@ -190,7 +190,7 @@ about whether that traffic happens. Only ingress rules are read, and only `from`
 `podSelector` and no `namespaceSelector`, inside the policy's namespace.
 
 **`calls` edges** are guesses, and every format marks them: `calls (inferred)` in tables and
-trees, `"inferred": true` in JSON and YAML, a dotted arrow in Mermaid. topo looks for Service
+trees, `"inferred": true` in JSON and YAML, a dotted arrow in Mermaid, a dashed one in dot. topo looks for Service
 names in the `env[].value` and `args` of every container and init container. A name counts when
 it appears as a whole host: `name`, `name.ns`, `name.ns.svc` or `name.ns.svc.cluster.local`, at
 the start or after `//`, `@`, `=`, a comma, a quote or a space, and followed by `:port`, `/`, a

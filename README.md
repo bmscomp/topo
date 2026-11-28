@@ -129,7 +129,7 @@ Common flags:
 
 | Flag | Meaning |
 | --- | --- |
-| `-o table\|tree\|json\|yaml\|mermaid` | output format; default is the config's `output`, else `table`. `snapshot` always writes JSON |
+| `-o table\|tree\|json\|yaml\|mermaid\|dot` | output format; default is the config's `output`, else `table`. `snapshot` always writes JSON |
 | `--config PATH` | config file (see [Configuration](#configuration)) |
 | `--context`, `--kubeconfig`, `-n`, `--as`, ... | the usual kubectl connection flags |
 
@@ -141,6 +141,7 @@ Examples:
 ```sh
 kubectl topo apps -n shop
 kubectl topo app shop -n shop -o mermaid      # paste into any Mermaid viewer
+kubectl topo apps -o dot | dot -Tsvg > apps.svg   # draw every app with Graphviz
 kubectl topo --context prod snapshot > prod.json
 kubectl topo compare prod.json staging        # a saved snapshot against a live context
 ```

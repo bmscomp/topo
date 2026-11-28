@@ -51,7 +51,7 @@ Error: app "nosuch" not found; available: shop
 
 ## Pick the output for the job
 
-`-o` takes `table` (the default), `tree`, `json`, `yaml` or `mermaid`. Set `output` in the
+`-o` takes `table` (the default), `tree`, `json`, `yaml`, `mermaid` or `dot`. Set `output` in the
 [config](../README.md#configuration) to change the default.
 
 **table** is for reading at a terminal: one row per component, then the interactions.
@@ -64,6 +64,10 @@ everything else is solid (`-->`). Put the output between `` ```mermaid `` fences
 file, issue or PR description and GitHub draws it, as in [example 3](examples.md#3-draw-it).
 `apps -o mermaid` draws every app as a subgraph, and `compare -o mermaid` draws the gaps of each
 side.
+
+**dot** is the same graph for [Graphviz](https://graphviz.org/), for diagrams too big for Mermaid
+or wanted as SVG or PNG: `kubectl topo apps -o dot | dot -Tsvg > apps.svg`. Inferred calls are
+dashed, every app is a cluster box, and `compare -o dot` draws the gaps of each side.
 
 **json** and **yaml** are for scripts. In them, edges name their ends as `Kind/namespace/name`;
 the table and tree drop the app's own namespace. Some queries that are handy on a new cluster:
@@ -175,7 +179,7 @@ else `backend`. When one of those is wrong, look at the workload's Services and 
 
 `routes`, `selects`, `mounts`, `scales` and `allows` are facts about the specs. `calls` is a guess
 from Service names found in literal container env values and args, and every format marks it:
-`(inferred)` in tables and trees, dotted in mermaid, `"inferred": true` in JSON and YAML.
+`(inferred)` in tables and trees, dotted in mermaid, dashed in dot, `"inferred": true` in JSON and YAML.
 [Edges](overview.md#edges) has what each type is read from and the matching rules, including the
 bare-name rule that makes `DB_HOST=postgres` a call and `POSTGRES_DB=postgres` not.
 

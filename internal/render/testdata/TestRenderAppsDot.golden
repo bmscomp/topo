@@ -1,0 +1,15 @@
+digraph {
+  rankdir=LR
+  node [shape=box]
+  subgraph "cluster_shop/checkout" {
+    label="shop/checkout (monolith)"
+    "Deployment/shop/checkout" [label="Deployment/checkout"]
+  }
+  subgraph "cluster_shop/payments" {
+    label="shop/payments (monolith)"
+    "Deployment/shop/payments" [label="Deployment/payments"]
+    "Service/shop/payments" [label="Service/payments"]
+  }
+  "Deployment/shop/checkout" -> "Service/shop/payments" [label="calls" style=dashed]
+  "Service/shop/payments" -> "Deployment/shop/payments" [label="selects"]
+}

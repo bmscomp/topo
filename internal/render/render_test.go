@@ -5,6 +5,7 @@ import (
 	"flag"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -156,7 +157,7 @@ func TestRenderUnknownFormat(t *testing.T) {
 	if err == nil {
 		t.Fatal("err = nil, want an error")
 	}
-	for _, f := range []string{"table", "tree", "json", "yaml", "mermaid"} {
+	for _, f := range []string{"table", "tree", "json", "yaml", "mermaid", "dot"} {
 		if !strings.Contains(err.Error(), f) {
 			t.Errorf("error %q does not list %q", err, f)
 		}
@@ -184,5 +185,69 @@ func TestRenderAppTableOperatorReplicas(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "\nStrimziPodSet   brokers   -      -        3 ") {
 		t.Errorf("want StrimziPodSet replicas 3:\n%s", buf.String())
+	}
+}
+
+func TestRenderAppDot(t *testing.T)    { golden(t, shopApp(t), "dot") }
+func TestRenderReportDot(t *testing.T) { golden(t, shopReport(t), "dot") }
+
+// Like mermaid, Graphviz puts a node in the first subgraph that mentions it.
+func TestRenderAppsDot(t *testing.T) {
+	checkout := model.Component{Kind: "Deployment", Name: "checkout", Namespace: "shop"}
+	pay := model.Component{Kind: "Deployment", Name: "payments", Namespace: "shop"}
+	paySvc := model.Component{Kind: "Service", Name: "payments", Namespace: "shop"}
+	as := []model.App{
+		{Name: "checkout", Namespace: "shop", Pattern: "monolith", Components: []model.Component{checkout},
+			Edges: []model.Edge{{From: checkout.Key(), To: paySvc.Key(), Type: model.EdgeCalls, Inferred: true}}},
+		{Name: "payments", Namespace: "shop", Pattern: "monolith", Components: []model.Component{pay, paySvc},
+			Edges: []model.Edge{{From: paySvc.Key(), To: pay.Key(), Type: model.EdgeSelects}}},
+	}
+	golden(t, as, "dot")
+}
+
+// A ConfigMap both apps mount is a component of each; Graphviz allows a node in one cluster only.
+func TestRenderAppsDotSharedComponentOnce(t *testing.T) {
+	cm := model.Component{Kind: "ConfigMap", Name: "common", Namespace: "shop"}
+	var as []model.App
+	for _, n := range []string{"a", "b"} {
+		d := model.Component{Kind: "Deployment", Name: n, Namespace: "shop"}
+		as = append(as, model.App{Name: n, Namespace: "shop", Pattern: "monolith", Components: []model.Component{cm, d},
+			Edges: []model.Edge{{From: d.Key(), To: cm.Key(), Type: model.EdgeMounts}}})
+	}
+	var buf bytes.Buffer
+	if err := Render(&buf, as, "dot"); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(buf.String(), `"ConfigMap/shop/common" [label="ConfigMap/common"]`); n != 1 {
+		t.Errorf("shared ConfigMap declared %d times, want 1:\n%s", n, buf.String())
+	}
+}
+
+func TestRenderReportDotIso(t *testing.T) { golden(t, compare.Report{Iso: true}, "dot") }
+
+func TestDotEscapes(t *testing.T) {
+	if got, want := dotQuote("a\\b\"c\nd"), `"a\\b\"c\nd"`; got != want {
+		t.Errorf("dotQuote = %s, want %s", got, want)
+	}
+}
+
+// TestDotParses runs Graphviz on every dot output when it is installed.
+func TestDotParses(t *testing.T) {
+	bin, err := exec.LookPath("dot")
+	if err != nil {
+		t.Skip("graphviz not installed")
+	}
+	c := model.Component{Kind: "Deployment", Name: `we"ird\\`, Namespace: "shop"}
+	odd := []model.App{{Name: `we"ird`, Namespace: "shop", Pattern: "monolith", Components: []model.Component{c}}}
+	for _, v := range []any{snapshot(t), snapshot(t).Apps, shopApp(t), shopReport(t), compare.Report{Iso: true}, odd} {
+		var buf bytes.Buffer
+		if err := Render(&buf, v, "dot"); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(bin, "-Tsvg", "-o", os.DevNull)
+		cmd.Stdin = &buf
+		if out, err := cmd.CombinedOutput(); err != nil || len(out) > 0 {
+			t.Errorf("dot rejects %T: %v %s", v, err, out)
+		}
 	}
 }

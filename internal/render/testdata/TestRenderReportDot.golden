@@ -1,0 +1,18 @@
+digraph {
+  rankdir=LR
+  node [shape=box style=filled fillcolor="#ffdddd" color="#cc0000" fontcolor="#660000"]
+  subgraph cluster_A {
+    label=A
+    A_none [style=invis]
+    A0 [label="cluster version\nv1.31.0"]
+    A1 [label="image shop/shop/Deployment/api\nghcr.io/acme/api:2.1"]
+    A2 [label="component shop/shop/Deployment/redis"]
+    A3 [label="edge shop/shop/Service/redis→Deployment/redis selects"]
+  }
+  subgraph cluster_B {
+    label=B
+    B_none [style=invis]
+    B0 [label="cluster version\nv1.32.0"]
+    B1 [label="image shop/shop/Deployment/api\nghcr.io/acme/api:2.2"]
+  }
+}

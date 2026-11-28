@@ -1,5 +1,5 @@
 // Package render writes the cluster view, apps, one app or a compare Report
-// as table, tree, json, yaml or mermaid.
+// as table, tree, json, yaml, mermaid or dot.
 package render
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/bmscomp/topo/internal/model"
 )
 
-var formats = []string{"table", "tree", "json", "yaml", "mermaid"}
+var formats = []string{"table", "tree", "json", "yaml", "mermaid", "dot"}
 
 // Render writes v in format. v is a model.Snapshot (cluster view), a []model.App
 // (apps list), a model.App (one app) or a compare.Report.
@@ -38,11 +38,11 @@ func Render(w io.Writer, v any, format string) error {
 		}
 		_, err = w.Write(b)
 		return err
-	case "table", "tree", "mermaid":
+	case "table", "tree", "mermaid", "dot":
 	default:
 		return fmt.Errorf("unknown output format %q, valid formats: %s", format, strings.Join(formats, ", "))
 	}
-	tw := tabwriter.NewWriter(w, 0, 8, 3, ' ', 0) // lines without tabs (tree, mermaid) pass through
+	tw := tabwriter.NewWriter(w, 0, 8, 3, ' ', 0) // lines without tabs (tree, mermaid, dot) pass through
 	switch v := v.(type) {
 	case model.Snapshot:
 		cluster(tw, v, format)
@@ -98,7 +98,7 @@ func cluster(w io.Writer, s model.Snapshot, format string) {
 			namespaces.kids = append(namespaces.kids, t)
 		}
 		tree{label: dash(s.Cluster.Context) + " (" + dash(s.Cluster.Version) + ")", kids: []tree{nodes, namespaces}}.print(w)
-	case "mermaid":
+	case "mermaid", "dot":
 		apps(w, s.Apps, format)
 	}
 }
@@ -133,6 +133,19 @@ func apps(w io.Writer, as []model.App, format string) {
 		for _, a := range as {
 			mermaidEdges(w, a)
 		}
+	case "dot":
+		fmt.Fprintln(w, "digraph {\n  rankdir=LR\n  node [shape=box]")
+		seen := map[string]bool{} // Graphviz warns on a node in two clusters; a shared ConfigMap stays in its first app
+		for _, a := range as {
+			fmt.Fprintf(w, "  subgraph %s {\n    label=%s\n", dotQuote("cluster_"+a.Namespace+"/"+a.Name), dotQuote(a.Namespace+"/"+a.Name+" ("+a.Pattern+")"))
+			dotNodes(w, a, "    ", seen)
+			fmt.Fprintln(w, "  }")
+		}
+		// edges after every subgraph, as for mermaid
+		for _, a := range as {
+			dotEdges(w, a)
+		}
+		fmt.Fprintln(w, "}")
 	}
 }
 
@@ -161,6 +174,11 @@ func app(w io.Writer, a model.App, format string) {
 		fmt.Fprintln(w, "graph LR")
 		mermaidNodes(w, a, "  ")
 		mermaidEdges(w, a)
+	case "dot":
+		fmt.Fprintf(w, "digraph %s {\n  rankdir=LR\n  node [shape=box]\n", dotQuote(a.Namespace+"/"+a.Name))
+		dotNodes(w, a, "  ", map[string]bool{})
+		dotEdges(w, a)
+		fmt.Fprintln(w, "}")
 	}
 }
 
@@ -213,6 +231,28 @@ func report(w io.Writer, r compare.Report, format string) {
 			fmt.Fprintln(w, "  end")
 		}
 		fmt.Fprintln(w, "  classDef gap fill:#fdd,stroke:#c00,color:#600")
+	case "dot":
+		fmt.Fprintln(w, "digraph {\n  rankdir=LR\n  node [shape=box style=filled fillcolor=\"#ffdddd\" color=\"#cc0000\" fontcolor=\"#660000\"]")
+		for _, side := range []string{"A", "B"} {
+			fmt.Fprintf(w, "  subgraph cluster_%s {\n    label=%s\n", side, side)
+			fmt.Fprintf(w, "    %s_none [style=invis]\n", side) // Graphviz drops a cluster with no nodes
+			for i, g := range r.Gaps {
+				missing, v := compare.MissingInA, g.A
+				if side == "B" {
+					missing, v = compare.MissingInB, g.B
+				}
+				if g.Kind == missing {
+					continue
+				}
+				l := g.Scope + " " + g.Path
+				if v != "" {
+					l += "\n" + v
+				}
+				fmt.Fprintf(w, "    %s%d [label=%s]\n", side, i, dotQuote(l))
+			}
+			fmt.Fprintln(w, "  }")
+		}
+		fmt.Fprintln(w, "}")
 	}
 }
 
@@ -244,6 +284,26 @@ func mermaidEdges(w io.Writer, a model.App) {
 			arrow = "-.->"
 		}
 		fmt.Fprintf(w, "  %s %s|%s| %s\n", id(e.From), arrow, e.Type, id(e.To))
+	}
+}
+
+func dotNodes(w io.Writer, a model.App, indent string, seen map[string]bool) {
+	for _, c := range a.Components {
+		if seen[c.Key()] {
+			continue
+		}
+		seen[c.Key()] = true
+		fmt.Fprintf(w, "%s%s [label=%s]\n", indent, dotQuote(c.Key()), dotQuote(label(c, "\n")))
+	}
+}
+
+func dotEdges(w io.Writer, a model.App) {
+	for _, e := range a.Edges {
+		style := ""
+		if e.Inferred {
+			style = " style=dashed"
+		}
+		fmt.Fprintf(w, "  %s -> %s [label=%s%s]\n", dotQuote(e.From), dotQuote(e.To), dotQuote(string(e.Type)), style)
 	}
 }
 
@@ -287,6 +347,11 @@ func id(key string) string {
 
 // quote escapes s for a double-quoted mermaid label.
 func quote(s string) string { return strings.ReplaceAll(s, `"`, "#quot;") }
+
+// dotQuote is s as a double-quoted Graphviz id; a newline becomes a line break in a label.
+func dotQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
+}
 
 func dash(s string) string {
 	if s == "" {

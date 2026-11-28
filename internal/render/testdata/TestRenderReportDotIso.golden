@@ -1,0 +1,12 @@
+digraph {
+  rankdir=LR
+  node [shape=box style=filled fillcolor="#ffdddd" color="#cc0000" fontcolor="#660000"]
+  subgraph cluster_A {
+    label=A
+    A_none [style=invis]
+  }
+  subgraph cluster_B {
+    label=B
+    B_none [style=invis]
+  }
+}
