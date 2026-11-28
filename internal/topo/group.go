@@ -52,6 +52,9 @@ func replicas(p *int32) int32 {
 	return *p
 }
 
+// key is the workload's Component.Key().
+func (w workload) key() string { return w.kind + "/" + w.Namespace + "/" + w.Name }
+
 func (w workload) component() model.Component {
 	c := model.Component{Kind: w.kind, Name: w.Name, Namespace: w.Namespace, Replicas: w.replicas}
 	for _, ct := range slices.Concat(w.template.Spec.InitContainers, w.template.Spec.Containers) {
@@ -195,7 +198,7 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 		name := ""
 		for _, w := range ws {
 			if w.selects(s.Namespace, s.Spec.Selector) {
-				name = owner[w.kind+"/"+w.Namespace+"/"+w.Name]
+				name = owner[w.key()]
 				break
 			}
 		}

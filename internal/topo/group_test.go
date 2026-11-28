@@ -37,7 +37,7 @@ func TestGroupShop(t *testing.T) {
 		"Deployment/shop/redis", "Deployment/shop/worker", "StatefulSet/shop/rabbitmq",
 		"CronJob/shop/report",
 		"Service/shop/frontend", "Service/shop/api", "Service/shop/postgres",
-		"Service/shop/redis", "Service/shop/rabbitmq",
+		"Service/shop/redis", "Service/shop/rabbitmq", "Service/shop/payments",
 		"Ingress/shop/web", "ConfigMap/shop/api-config", "Secret/shop/api-db",
 		"PersistentVolumeClaim/shop/data", "HorizontalPodAutoscaler/shop/api",
 	}
@@ -56,7 +56,9 @@ func TestGroupShop(t *testing.T) {
 	// Without their own labels, Services, Ingresses and HPAs must still join via selector / backend / scaleTargetRef.
 	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
 	for i := range r.Services {
-		r.Services[i].Labels = nil
+		if len(r.Services[i].Spec.Selector) > 0 { // a selector-less Service can only join by its own labels
+			r.Services[i].Labels = nil
+		}
 	}
 	for i := range r.Ingresses {
 		r.Ingresses[i].Labels = nil

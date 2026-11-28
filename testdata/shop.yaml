@@ -107,11 +107,24 @@ spec:
               value: postgres
             - name: CACHE_URL
               value: redis://redis:6379
+            - name: PAY_URL
+              value: https://payments
           envFrom:
             - configMapRef:
                 name: api-config
             - secretRef:
                 name: api-db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+  namespace: shop
+  labels:
+    app.kubernetes.io/part-of: shop
+spec:
+  type: ExternalName
+  externalName: pay.example.com
 ---
 apiVersion: v1
 kind: ConfigMap
