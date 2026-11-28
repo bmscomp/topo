@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 
@@ -17,26 +18,45 @@ import (
 // Edges returns the interactions that start at a component of app,
 // sorted by From, To, Type and deduplicated.
 func Edges(app *model.App, r collect.Resources, cfg config.Config) []model.Edge {
-	in := map[string]bool{}
-	for _, c := range app.Components {
-		in[c.Key()] = true
+	return edges(owners(app), r, cfg)
+}
+
+// owners maps each component Key to the app holding it.
+func owners(apps ...*model.App) map[string]*model.App {
+	owner := map[string]*model.App{}
+	for _, a := range apps {
+		for _, c := range a.Components {
+			owner[c.Key()] = a
+		}
 	}
+	return owner
+}
+
+// edges returns the interactions starting at any component in owner, sorted and
+// deduplicated, in one pass over the cluster: a pass per app is quadratic.
+func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) []model.Edge {
+	in := func(key string) bool { return owner[key] != nil }
 	var out []model.Edge
 	add := func(from, to string, t model.EdgeType) {
 		out = append(out, model.Edge{From: from, To: to, Type: t, Inferred: t == model.EdgeCalls})
 	}
 	ws := workloads(r)
+	byNS := byNamespace(ws)
+	svcs := map[string]corev1.Service{} // "ns/name"
+	for _, s := range r.Services {
+		svcs[s.Namespace+"/"+s.Name] = s
+	}
 
 	for _, ing := range r.Ingresses {
-		if from := "Ingress/" + ing.Namespace + "/" + ing.Name; in[from] {
+		if from := "Ingress/" + ing.Namespace + "/" + ing.Name; in(from) {
 			for _, svc := range ingressServices(ing) {
 				add(from, "Service/"+ing.Namespace+"/"+svc, model.EdgeRoutes)
 			}
 		}
 	}
 	for _, s := range r.Services {
-		if from := "Service/" + s.Namespace + "/" + s.Name; in[from] {
-			for _, w := range ws {
+		if from := "Service/" + s.Namespace + "/" + s.Name; in(from) {
+			for _, w := range byNS[s.Namespace] {
 				if w.selects(s.Namespace, s.Spec.Selector) {
 					add(from, w.key(), model.EdgeSelects)
 				}
@@ -44,13 +64,13 @@ func Edges(app *model.App, r collect.Resources, cfg config.Config) []model.Edge 
 		}
 	}
 	for _, h := range r.HPAs {
-		if from := "HorizontalPodAutoscaler/" + h.Namespace + "/" + h.Name; in[from] {
+		if from := "HorizontalPodAutoscaler/" + h.Namespace + "/" + h.Name; in(from) {
 			ref := h.Spec.ScaleTargetRef
 			add(from, ref.Kind+"/"+h.Namespace+"/"+ref.Name, model.EdgeScales)
 		}
 	}
 	for _, w := range ws {
-		if !in[w.key()] {
+		if !in(w.key()) {
 			continue
 		}
 		for _, c := range w.refs() {
@@ -66,12 +86,18 @@ func Edges(app *model.App, r collect.Resources, cfg config.Config) []model.Edge 
 				texts = append(texts, e.Value)
 			}
 		}
-		for _, s := range r.Services {
-			if w.selects(s.Namespace, s.Spec.Selector) {
-				continue // a workload naming its own Service (OTEL_SERVICE_NAME=api) is not a call
-			}
-			if slices.ContainsFunc(texts, func(t string) bool { return refersTo(t, w.Namespace, s.Name, s.Namespace) }) {
-				add(w.key(), "Service/"+s.Namespace+"/"+s.Name, model.EdgeCalls)
+		for _, t := range texts {
+			// a match is a whole host token name[.ns...]: look its Service up instead of trying every Service
+			for _, tok := range strings.FieldsFunc(t, func(c rune) bool { return !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.') }) {
+				name, rest, _ := strings.Cut(tok, ".")
+				ns, _, _ := strings.Cut(rest, ".")
+				for _, k := range []string{w.Namespace + "/" + name, ns + "/" + name} {
+					s, ok := svcs[k]
+					// a workload naming its own Service (OTEL_SERVICE_NAME=api) is not a call
+					if ok && !w.selects(s.Namespace, s.Spec.Selector) && refersTo(t, w.Namespace, s.Name, s.Namespace) {
+						add(w.key(), "Service/"+k, model.EdgeCalls)
+					}
+				}
 			}
 		}
 	}
@@ -82,17 +108,14 @@ func Edges(app *model.App, r collect.Resources, cfg config.Config) []model.Edge 
 			return nil
 		}
 		var keys []string
-		for _, w := range ws {
-			if w.Namespace == ns && sel.Matches(labels.Set(w.template.Labels)) {
+		for _, w := range byNS[ns] {
+			if sel.Matches(labels.Set(w.template.Labels)) {
 				keys = append(keys, w.key())
 			}
 		}
 		return keys
 	}
 	for _, np := range r.NetworkPolicies {
-		if np.Namespace != app.Namespace {
-			continue // peers are same-namespace and every source is in app.Namespace, so a foreign policy adds nothing
-		}
 		dsts := podsIn(np.Namespace, &np.Spec.PodSelector)
 		for _, rule := range np.Spec.Ingress {
 			for _, peer := range rule.From {
@@ -101,7 +124,7 @@ func Edges(app *model.App, r collect.Resources, cfg config.Config) []model.Edge 
 					continue
 				}
 				for _, src := range podsIn(np.Namespace, peer.PodSelector) {
-					if in[src] {
+					if in(src) {
 						for _, dst := range dsts {
 							add(src, dst, model.EdgeAllows)
 						}
@@ -118,15 +141,13 @@ func Edges(app *model.App, r collect.Resources, cfg config.Config) []model.Edge 
 }
 
 // refersTo reports whether text names Service name in namespace ns as a whole host token
-// (name, name.ns, name.ns.svc[.cluster.local], with optional scheme:// or :port),
-// seen from namespace from: a bare name only resolves inside its own namespace.
+// (name, name.ns, name.ns.svc[.cluster.local], after start, //, @, = or a space,
+// before :port, /, a space or the end), seen from namespace from: a bare name only
+// resolves inside its own namespace. A URL path (/api/) or scheme (redis://) is not a host.
 func refersTo(text, from, name, ns string) bool {
-	if !strings.Contains(text, name) {
-		return false // cheap check first: compiling a regexp per workload × Service is slow on big clusters
-	}
 	nsPart := `(\.` + regexp.QuoteMeta(ns) + `(\.svc(\.cluster\.local)?)?)`
 	if ns == from {
 		nsPart += "?"
 	}
-	return regexp.MustCompile(`(^|[/@:=\s])` + regexp.QuoteMeta(name) + nsPart + `([:/\s]|$)`).MatchString(text)
+	return regexp.MustCompile(`(^|//|[@=\s])` + regexp.QuoteMeta(name) + nsPart + `(:\d|/|\s|$)`).MatchString(text)
 }

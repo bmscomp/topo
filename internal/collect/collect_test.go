@@ -44,6 +44,21 @@ func TestCollectLists(t *testing.T) {
 	}
 }
 
+func TestCollectNamespaceScopesNamespaceList(t *testing.T) {
+	cs := fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "shop"}}, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "misc"}})
+	r, warnings, err := Collect(context.Background(), cs, "shop")
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("err=%v warnings=%v", err, warnings)
+	}
+	if len(r.Namespaces) != 1 || r.Namespaces[0].Name != "shop" {
+		t.Errorf("Namespaces = %v, want only shop", r.Namespaces)
+	}
+	_, warnings, err = Collect(context.Background(), cs, "nope")
+	if err != nil || len(warnings) != 1 || warnings[0] != `namespace "nope" not found` {
+		t.Errorf("err=%v warnings=%v, want namespace \"nope\" not found", err, warnings)
+	}
+}
+
 func TestCollectForbiddenIsWarning(t *testing.T) {
 	cs := fake.NewClientset(&networkingv1.Ingress{ObjectMeta: meta("web")})
 	cs.PrependReactor("list", "ingresses", func(k8stesting.Action) (bool, runtime.Object, error) {

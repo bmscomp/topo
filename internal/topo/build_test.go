@@ -3,9 +3,12 @@ package topo
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/bmscomp/kubectl-topo/internal/collect"
@@ -54,5 +57,65 @@ func TestBuildNodes(t *testing.T) {
 	}
 	if !slices.Equal(s.Cluster.Namespaces, []string{"default"}) {
 		t.Errorf("namespaces = %v", s.Cluster.Namespaces)
+	}
+}
+
+// tenants is n namespaces holding the same 10 apps (a Deployment, its Service and a
+// NetworkPolicy), calling each other by bare Service name: names repeat across namespaces.
+func tenants(n int) collect.Resources {
+	var r collect.Resources
+	for i := range n {
+		ns := "tenant-" + strconv.Itoa(i)
+		for _, name := range []string{"api", "web", "db", "redis", "worker", "auth", "cart", "search", "mail", "queue"} {
+			l := map[string]string{"app": name}
+			env := []corev1.EnvVar{{Value: "http://api:8080"}, {Value: "redis://redis:6379"}, {Value: "postgres://db:5432/x"}}
+			r.Deployments = append(r.Deployments, appsv1.Deployment{
+				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, Labels: l},
+				Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{
+					ObjectMeta: metav1.ObjectMeta{Labels: l},
+					Spec:       corev1.PodSpec{Containers: []corev1.Container{{Image: name, Env: env}}},
+				}},
+			})
+			r.Services = append(r.Services, corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns}, Spec: corev1.ServiceSpec{Selector: l}})
+			sel := metav1.LabelSelector{MatchLabels: l}
+			r.NetworkPolicies = append(r.NetworkPolicies, networkingv1.NetworkPolicy{
+				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+				Spec: networkingv1.NetworkPolicySpec{
+					PodSelector: sel,
+					Ingress:     []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{PodSelector: &sel}}}},
+				},
+			})
+		}
+	}
+	return r
+}
+
+// Build once rescanned the whole cluster per app, so doubling the cluster quadrupled its cost.
+func TestBuildScalesLinearly(t *testing.T) {
+	allocs := func(n int) float64 {
+		r := tenants(n)
+		return testing.AllocsPerRun(1, func() { Build(r, config.Default()) })
+	}
+	if small, big := allocs(20), allocs(40); big > 2.5*small {
+		t.Errorf("Build allocs = %v for 20 namespaces, %v for 40: want about twice, not four times", small, big)
+	}
+}
+
+func TestBuildEdgesCrossNamespace(t *testing.T) {
+	r := tenants(2)
+	r.Deployments[0].Spec.Template.Spec.Containers[0].Env = []corev1.EnvVar{{Value: "http://db.tenant-1:5432"}}
+	var got []string
+	for _, a := range Build(r, config.Default()).Apps {
+		if a.Namespace == "tenant-0" && a.Name == "api" {
+			got = edgeStrings(a.Edges)
+		}
+	}
+	want := []string{
+		"Deployment/tenant-0/api→Deployment/tenant-0/api allows",
+		"Deployment/tenant-0/api→Service/tenant-1/db calls inferred",
+		"Service/tenant-0/api→Deployment/tenant-0/api selects",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("tenant-0/api edges = %v, want %v", got, want)
 	}
 }

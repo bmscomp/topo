@@ -2,6 +2,7 @@ package topo
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 
@@ -22,8 +23,12 @@ func Build(r collect.Resources, cfg config.Config) model.Snapshot {
 	for _, ns := range r.Namespaces {
 		s.Cluster.Namespaces = append(s.Cluster.Namespaces, ns.Name)
 	}
-	for _, app := range GroupApps(r, cfg) {
-		app.Edges = Edges(app, r, cfg)
+	apps := GroupApps(r, cfg)
+	owner := owners(slices.Collect(maps.Values(apps))...)
+	for _, e := range edges(owner, r, cfg) {
+		owner[e.From].Edges = append(owner[e.From].Edges, e)
+	}
+	for _, app := range apps {
 		ClassifyRoles(app, cfg)
 		app.Pattern = Pattern(*app)
 		slices.SortFunc(app.Components, func(a, b model.Component) int { return cmp.Compare(a.Key(), b.Key()) })

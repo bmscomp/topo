@@ -31,6 +31,9 @@ func (o *root) appCmd() *cobra.Command {
 			}
 			switch len(found) {
 			case 0:
+				if len(names) == 0 {
+					return fmt.Errorf("app %q not found; there are no apps", args[0])
+				}
 				slices.Sort(names)
 				return fmt.Errorf("app %q not found; available: %s", args[0], strings.Join(slices.Compact(names), ", "))
 			case 1:

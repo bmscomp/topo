@@ -1,3 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: misc
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-system
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

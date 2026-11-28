@@ -86,6 +86,9 @@ func (o *root) snapshot(ctx context.Context, cfg config.Config, name string) (mo
 	if err != nil {
 		return model.Snapshot{}, err
 	}
+	if *o.flags.Namespace != "" {
+		cfg.ExcludeNamespaces = nil // -n kube-system asks for that namespace, excluded or not
+	}
 	for _, w := range warnings {
 		fmt.Fprintln(o.streams.ErrOut, "Warning:", w)
 	}

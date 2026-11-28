@@ -85,6 +85,30 @@ func TestAppNotFound(t *testing.T) {
 	}
 }
 
+func TestExplicitNamespaceIsNotExcluded(t *testing.T) {
+	out, err := run(t, fakeFrom(t, unlabeledYAML), "apps", "-n", "kube-system")
+	if err != nil || !strings.Contains(out, "ns:kube-system") {
+		t.Errorf("apps -n kube-system: err = %v, output lacks ns:kube-system:\n%s", err, out)
+	}
+}
+
+func TestAppNotFoundNoApps(t *testing.T) {
+	_, err := run(t, fakeFrom(t, shopYAML), "app", "nope", "-n", "empty")
+	if want := `app "nope" not found; there are no apps`; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %s", err, want)
+	}
+}
+
+func TestClusterNamespaceShowsOnlyThatNamespace(t *testing.T) {
+	out, err := run(t, fakeFrom(t, shopYAML, unlabeledYAML), "cluster", "-n", "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "shop ") || strings.Contains(out, "misc") || strings.Contains(out, "kube-system") {
+		t.Errorf("cluster -n shop lists other namespaces, whose app counts it does not know:\n%s", out)
+	}
+}
+
 func TestCompareSnapshotFiles(t *testing.T) {
 	a := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
 	r := testutil.LoadResources(t, shopYAML)

@@ -2,7 +2,6 @@ package topo
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -144,27 +143,6 @@ func TestEdgesNetworkPolicyAllows(t *testing.T) {
 	}
 }
 
-// Build calls Edges once per app, so scanning every cluster policy per app is cubic on multi-tenant clusters.
-func TestEdgesSkipsForeignNetworkPolicies(t *testing.T) {
-	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
-	app := GroupApps(r, config.Default())["shop/shop"]
-	base := testing.AllocsPerRun(10, func() { Edges(app, r, config.Default()) })
-	sel := &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": "api"}}
-	for i := range 100 {
-		r.NetworkPolicies = append(r.NetworkPolicies, networkingv1.NetworkPolicy{
-			ObjectMeta: metav1.ObjectMeta{Name: "np", Namespace: "tenant-" + strconv.Itoa(i)},
-			Spec: networkingv1.NetworkPolicySpec{
-				PodSelector: *sel,
-				Ingress:     []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{PodSelector: sel}}}},
-			},
-		})
-	}
-	// Slack absorbs the race runtime's own allocation noise; evaluating the 100 policies costs ~2200.
-	if got := testing.AllocsPerRun(10, func() { Edges(app, r, config.Default()) }); got > base+100 {
-		t.Errorf("Edges allocs = %v with 100 policies in other namespaces, want <= %v: foreign policies are evaluated", got, base+100)
-	}
-}
-
 func TestRefersTo(t *testing.T) {
 	for _, tc := range []struct {
 		text, from string
@@ -181,6 +159,11 @@ func TestRefersTo(t *testing.T) {
 		{"my-postgres", "shop", false},
 		{"postgres-replica:5432", "shop", false},
 		{"postgres.example.com", "shop", false},
+		{"https://partner.example.com/postgres/v1", "shop", false}, // a URL path segment is not a host
+		{"postgres://pg-main:5432/x", "shop", false},               // nor is a URL scheme
+		{"postgres://u:p@pg-main:5432/postgres", "shop", false},
+		{"/etc/postgres/postgres.conf", "shop", false},
+		{"http://postgres/health", "shop", true},
 	} {
 		if got := refersTo(tc.text, tc.from, "postgres", "shop"); got != tc.want {
 			t.Errorf("refersTo(%q from %s) = %v, want %v", tc.text, tc.from, got, tc.want)

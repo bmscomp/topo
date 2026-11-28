@@ -46,6 +46,13 @@ func Collect(ctx context.Context, cs kubernetes.Interface, ns string) (Resources
 	r := Resources{Version: v.GitVersion}
 	r.Nodes = listAll(c, "nodes", cs.CoreV1().Nodes().List, func(l *corev1.NodeList) []corev1.Node { return l.Items })
 	r.Namespaces = listAll(c, "namespaces", cs.CoreV1().Namespaces().List, func(l *corev1.NamespaceList) []corev1.Namespace { return l.Items })
+	if ns != "" && r.Namespaces != nil { // nil: forbidden, so existence is unknown
+		// the namespace list is cluster-wide; keep it to the namespace the apps come from
+		r.Namespaces = slices.DeleteFunc(r.Namespaces, func(n corev1.Namespace) bool { return n.Name != ns })
+		if len(r.Namespaces) == 0 {
+			c.warnings = append(c.warnings, fmt.Sprintf("namespace %q not found", ns))
+		}
+	}
 	r.Deployments = listAll(c, "deployments", cs.AppsV1().Deployments(ns).List, func(l *appsv1.DeploymentList) []appsv1.Deployment { return l.Items })
 	r.StatefulSets = listAll(c, "statefulsets", cs.AppsV1().StatefulSets(ns).List, func(l *appsv1.StatefulSetList) []appsv1.StatefulSet { return l.Items })
 	r.DaemonSets = listAll(c, "daemonsets", cs.AppsV1().DaemonSets(ns).List, func(l *appsv1.DaemonSetList) []appsv1.DaemonSet { return l.Items })

@@ -44,6 +44,15 @@ func workloads(r collect.Resources) []workload {
 	return ws
 }
 
+// byNamespace indexes ws by namespace: a selector or policy only picks pods of its own.
+func byNamespace(ws []workload) map[string][]workload {
+	m := map[string][]workload{}
+	for _, w := range ws {
+		m[w.Namespace] = append(m[w.Namespace], w)
+	}
+	return m
+}
+
 // replicas defaults an unset spec.replicas to 1, as the API server does.
 func replicas(p *int32) int32 {
 	if p == nil {
@@ -192,6 +201,7 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 			add(name, c)
 		}
 	}
+	byNS := byNamespace(ws)
 	routed := map[string]bool{} // "ns/svc" an Ingress routes to, whichever app the Ingress lands in
 	for _, ing := range r.Ingresses {
 		for _, svc := range ingressServices(ing) {
@@ -203,7 +213,7 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 			continue
 		}
 		name := ""
-		for _, w := range ws {
+		for _, w := range byNS[s.Namespace] {
 			if w.selects(s.Namespace, s.Spec.Selector) {
 				name = owner[w.key()]
 				break
