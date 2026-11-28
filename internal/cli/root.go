@@ -1,0 +1,96 @@
+// Package cli wires the kubectl-topo cobra commands.
+package cli
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/spf13/cobra"
+	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/cli-runtime/pkg/genericiooptions"
+	"k8s.io/client-go/kubernetes"
+
+	"github.com/bmscomp/kubectl-topo/internal/collect"
+	"github.com/bmscomp/kubectl-topo/internal/config"
+	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/kubectl-topo/internal/topo"
+)
+
+// ErrNotIso is what compare returns when the two sides are not iso; main exits 1 on it.
+var ErrNotIso = errors.New("not iso")
+
+type root struct {
+	streams    genericiooptions.IOStreams
+	flags      *genericclioptions.ConfigFlags
+	newClient  func(context string) (kubernetes.Interface, error)
+	configPath string
+	output     string
+}
+
+// NewRoot builds the kubectl-topo command. newClient makes the clientset of a kube
+// context ("" is the current one); nil builds it from the kubeconfig flags.
+func NewRoot(streams genericiooptions.IOStreams, newClient func(context string) (kubernetes.Interface, error)) *cobra.Command {
+	o := &root{streams: streams, flags: genericclioptions.NewConfigFlags(false), newClient: newClient}
+	if o.newClient == nil {
+		o.newClient = func(name string) (kubernetes.Interface, error) {
+			*o.flags.Context = name // compare reads two contexts through the same flags
+			cfg, err := o.flags.ToRESTConfig()
+			if err != nil {
+				return nil, err
+			}
+			return kubernetes.NewForConfig(cfg)
+		}
+	}
+	cmd := &cobra.Command{
+		Use:           "kubectl-topo",
+		Short:         "Show the topology of a cluster and its apps, and compare two clusters",
+		Annotations:   map[string]string{cobra.CommandDisplayNameAnnotation: "kubectl topo"},
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	cmd.SetOut(streams.Out)
+	cmd.SetErr(streams.ErrOut)
+	o.flags.AddFlags(cmd.PersistentFlags())
+	cmd.PersistentFlags().StringVarP(&o.output, "output", "o", "", "output format: table|tree|json|yaml|mermaid (default: the config's output, else table)")
+	cmd.PersistentFlags().StringVar(&o.configPath, "config", "", "config file (default $XDG_CONFIG_HOME/kubectl-topo/config.yaml)")
+	cmd.AddCommand(o.clusterCmd(), o.appsCmd(), o.appCmd(), o.snapshotCmd(), o.compareCmd())
+	return cmd
+}
+
+// load reads the config and returns it with the output format: -o, else the config's.
+func (o *root) load() (config.Config, string, error) {
+	cfg, err := config.Load(o.configPath)
+	return cfg, cmp.Or(o.output, cfg.Output), err
+}
+
+// current loads the config and the Snapshot of the --context cluster.
+func (o *root) current(cmd *cobra.Command) (model.Snapshot, string, error) {
+	cfg, format, err := o.load()
+	if err != nil {
+		return model.Snapshot{}, "", err
+	}
+	s, err := o.snapshot(cmd.Context(), cfg, *o.flags.Context)
+	return s, format, err
+}
+
+// snapshot collects the cluster of kube context name and builds its Snapshot;
+// forbidden kinds are warned about on stderr and kept in Snapshot.Warnings.
+func (o *root) snapshot(ctx context.Context, cfg config.Config, name string) (model.Snapshot, error) {
+	cs, err := o.newClient(name)
+	if err != nil {
+		return model.Snapshot{}, err
+	}
+	r, warnings, err := collect.Collect(ctx, cs, *o.flags.Namespace)
+	if err != nil {
+		return model.Snapshot{}, err
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(o.streams.ErrOut, "Warning:", w)
+	}
+	r.Context = name // shortcut: "" for the current context, resolve its name if snapshots need it
+	s := topo.Build(r, cfg)
+	s.Warnings = warnings
+	return s, nil
+}

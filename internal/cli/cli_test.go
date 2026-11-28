@@ -1,0 +1,129 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/cli-runtime/pkg/genericiooptions"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/fake"
+
+	"github.com/bmscomp/kubectl-topo/internal/collect"
+	"github.com/bmscomp/kubectl-topo/internal/config"
+	"github.com/bmscomp/kubectl-topo/internal/testutil"
+	"github.com/bmscomp/kubectl-topo/internal/topo"
+)
+
+const (
+	shopYAML      = "../../testdata/shop.yaml"
+	unlabeledYAML = "../../testdata/unlabeled.yaml"
+)
+
+// run executes kubectl-topo args with clients from newClient and returns its stdout.
+func run(t *testing.T, newClient func(string) (kubernetes.Interface, error), args ...string) (string, error) {
+	t.Helper()
+	streams, _, out, _ := genericiooptions.NewTestIOStreams()
+	cmd := NewRoot(streams, newClient)
+	// a missing config file keeps the user's own config out of the tests
+	cmd.SetArgs(append(args, "--config", filepath.Join(t.TempDir(), "none.yaml")))
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+// fakeFrom serves the fixture manifests to every kube context.
+func fakeFrom(t *testing.T, paths ...string) func(string) (kubernetes.Interface, error) {
+	var objs []runtime.Object
+	for _, p := range paths {
+		objs = append(objs, testutil.LoadObjects(t, p)...)
+	}
+	return func(string) (kubernetes.Interface, error) { return fake.NewClientset(objs...), nil }
+}
+
+// writeSnapshot builds r into a Snapshot and writes it to a temp JSON file.
+func writeSnapshot(t *testing.T, r collect.Resources) string {
+	b, err := json.Marshal(topo.Build(r, config.Default()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "snapshot.json")
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func noClient(t *testing.T) func(string) (kubernetes.Interface, error) {
+	return func(name string) (kubernetes.Interface, error) {
+		t.Errorf("newClient(%q) called", name)
+		return nil, errors.New("no cluster")
+	}
+}
+
+func TestAppsCommandTable(t *testing.T) {
+	out, err := run(t, fakeFrom(t, shopYAML), "apps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"shop", "event-driven"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestAppNotFound(t *testing.T) {
+	_, err := run(t, fakeFrom(t, shopYAML, unlabeledYAML), "app", "nope")
+	want := `app "nope" not found; available: ns:misc, shop`
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %s", err, want)
+	}
+}
+
+func TestCompareSnapshotFiles(t *testing.T) {
+	a := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
+	r := testutil.LoadResources(t, shopYAML)
+	for i := range r.Deployments {
+		if r.Deployments[i].Name == "redis" {
+			r.Deployments[i].Spec.Template.Spec.Containers[0].Image = "redis:6"
+		}
+	}
+	b := writeSnapshot(t, r)
+
+	out, err := run(t, noClient(t), "compare", a, b)
+	if !errors.Is(err, ErrNotIso) {
+		t.Fatalf("err = %v, want ErrNotIso", err)
+	}
+	if !strings.Contains(out, "image") {
+		t.Errorf("output lacks the image gap:\n%s", out)
+	}
+
+	if _, err := run(t, noClient(t), "compare", a, b, "--ignore-tags"); err != nil {
+		t.Errorf("--ignore-tags: err = %v, want iso", err)
+	}
+}
+
+func TestCompareFileAndContext(t *testing.T) {
+	a := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
+	var contexts []string
+	shop := fakeFrom(t, shopYAML)
+	newClient := func(name string) (kubernetes.Interface, error) {
+		contexts = append(contexts, name)
+		return shop(name)
+	}
+	out, err := run(t, newClient, "compare", a, "kind-b")
+	if err != nil {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+	if !slices.Equal(contexts, []string{"kind-b"}) {
+		t.Errorf("contexts = %v, want [kind-b]", contexts)
+	}
+	if !strings.Contains(out, "ISO: yes") {
+		t.Errorf("output lacks ISO: yes:\n%s", out)
+	}
+}

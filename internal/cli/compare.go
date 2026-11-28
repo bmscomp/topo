@@ -1,0 +1,69 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"github.com/spf13/cobra"
+
+	"github.com/bmscomp/kubectl-topo/internal/compare"
+	"github.com/bmscomp/kubectl-topo/internal/config"
+	"github.com/bmscomp/kubectl-topo/internal/model"
+	"github.com/bmscomp/kubectl-topo/internal/render"
+)
+
+func (o *root) compareCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "compare A B",
+		Short: "Compare two clusters, each a kube context name or a snapshot file; exit 1 when not iso",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, format, err := o.load()
+			if err != nil {
+				return err
+			}
+			var sides [2]model.Snapshot
+			for i, arg := range args {
+				if sides[i], err = o.side(cmd.Context(), cfg, arg); err != nil {
+					return fmt.Errorf("%s: %w", arg, err)
+				}
+			}
+			opts := cfg.Compare
+			for name, p := range map[string]*bool{"ignore-tags": &opts.IgnoreTags, "ignore-replicas": &opts.IgnoreReplicas, "match-by-name": &opts.MatchByName} {
+				if cmd.Flags().Changed(name) {
+					*p, _ = cmd.Flags().GetBool(name)
+				}
+			}
+			r := compare.Diff(sides[0], sides[1], opts)
+			if err := render.Render(o.streams.Out, r, format); err != nil {
+				return err
+			}
+			if !r.Iso {
+				return ErrNotIso
+			}
+			return nil
+		},
+	}
+	cmd.Flags().Bool("ignore-tags", false, "compare images by repository only")
+	cmd.Flags().Bool("ignore-replicas", false, "do not compare replicas")
+	cmd.Flags().Bool("match-by-name", false, "match apps by name, ignoring their namespace")
+	return cmd
+}
+
+// side reads arg as a snapshot JSON file when that file exists, else collects the kube context it names.
+func (o *root) side(ctx context.Context, cfg config.Config, arg string) (model.Snapshot, error) {
+	if _, err := os.Stat(arg); err != nil {
+		return o.snapshot(ctx, cfg, arg)
+	}
+	b, err := os.ReadFile(arg)
+	if err != nil {
+		return model.Snapshot{}, err
+	}
+	var s model.Snapshot
+	if err := json.Unmarshal(b, &s); err != nil {
+		return model.Snapshot{}, err
+	}
+	return s, nil
+}
