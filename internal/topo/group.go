@@ -164,6 +164,14 @@ func (w workload) selects(ns string, selector map[string]string) bool {
 		labels.SelectorFromSet(selector).Matches(labels.Set(w.template.Labels))
 }
 
+// podSelector is the Service's pod selector; Kubernetes ignores it on ExternalName Services.
+func podSelector(s corev1.Service) map[string]string {
+	if s.Spec.Type == corev1.ServiceTypeExternalName {
+		return nil
+	}
+	return s.Spec.Selector
+}
+
 // ingressServices returns the Service names an Ingress routes to.
 func ingressServices(ing networkingv1.Ingress) []string {
 	var names []string
@@ -245,7 +253,7 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 		}
 		name := ""
 		for _, w := range byNS[s.Namespace] {
-			if w.selects(s.Namespace, s.Spec.Selector) {
+			if w.selects(s.Namespace, podSelector(s)) {
 				name = owner[w.key()]
 				break
 			}
@@ -259,8 +267,8 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 		} else if routed[s.Namespace+"/"+s.Name] {
 			c.Exposure = "ingress"
 		}
-		if len(s.Spec.Selector) == 0 {
-			c.Role = model.RoleExternal // ExternalName or manual Endpoints
+		if len(podSelector(s)) == 0 {
+			c.Role = model.RoleExternal // ExternalName or no selector (manual Endpoints)
 		}
 		for _, p := range s.Spec.Ports {
 			c.Ports = append(c.Ports, p.Port)

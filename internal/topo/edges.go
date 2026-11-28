@@ -57,7 +57,7 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 	for _, s := range r.Services {
 		if from := "Service/" + s.Namespace + "/" + s.Name; in(from) {
 			for _, w := range byNS[s.Namespace] {
-				if w.selects(s.Namespace, s.Spec.Selector) {
+				if w.selects(s.Namespace, podSelector(s)) {
 					add(from, w.key(), model.EdgeSelects)
 				}
 			}
@@ -99,7 +99,7 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 					// a workload naming its own Service (OTEL_SERVICE_NAME=api) is not a call
 					// an env value that is only the name is a call in DB_HOST=postgres, a setting in POSTGRES_DB=kates
 					bare := env != "" && strings.TrimSpace(t) == s.Name && !hostEnv.MatchString(strings.ToUpper(env))
-					if ok && !bare && !w.selects(s.Namespace, s.Spec.Selector) && refersTo(t, w.Namespace, s.Name, s.Namespace) {
+					if ok && !bare && !w.selects(s.Namespace, podSelector(s)) && refersTo(t, w.Namespace, s.Name, s.Namespace) {
 						add(w.key(), "Service/"+k, model.EdgeCalls)
 					}
 				}

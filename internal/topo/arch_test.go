@@ -230,6 +230,42 @@ spec: {type: ExternalName, externalName: db.example.com}`)
 	}
 }
 
+// Kubernetes ignores the selector of an ExternalName Service, so it neither selects pods nor joins their app.
+func TestExternalNameServiceIgnoresSelector(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r.yaml")
+	if err := os.WriteFile(path, []byte(`
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: db, namespace: p, labels: {app.kubernetes.io/part-of: x}}
+spec:
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db}}
+    spec: {containers: [{name: db, image: postgres:16}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ext, namespace: p, labels: {app.kubernetes.io/part-of: other}}
+spec: {type: ExternalName, externalName: db.example.com, selector: {app: db}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range Build(testutil.LoadResources(t, path), config.Default()).Apps {
+		for _, e := range a.Edges {
+			if e.From == "Service/p/ext" {
+				t.Errorf("unexpected edge %+v", e)
+			}
+		}
+		if c, ok := byKey(a)["Service/p/ext"]; ok {
+			if c.Role != model.RoleExternal {
+				t.Errorf("ext role = %q, want external", c.Role)
+			}
+			if a.Name != "other" {
+				t.Errorf("ext in app %q, want its own label other", a.Name)
+			}
+		}
+	}
+}
+
 // Kafka Connect images carry the Kafka version in their tag; only the repository says what runs.
 func TestRolesIgnoreImageTag(t *testing.T) {
 	cs := buildYAML(t, `
