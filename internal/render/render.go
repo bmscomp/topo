@@ -142,8 +142,8 @@ func app(w io.Writer, a model.App, format string) {
 		fmt.Fprintf(w, "APP:\t%s/%s\nPATTERN:\t%s\n\n", a.Namespace, a.Name, a.Pattern)
 		fmt.Fprintln(w, "KIND\tNAME\tROLE\tIMAGES\tREPLICAS\tEXPOSURE")
 		for _, c := range a.Components {
-			replicas := "-" // only these kinds have spec.replicas
-			if c.Kind == "Deployment" || c.Kind == "StatefulSet" {
+			replicas := "-" // only these kinds have spec.replicas; an operator's (StrimziPodSet) has its pod count
+			if c.Kind == "Deployment" || c.Kind == "StatefulSet" || c.Replicas > 0 {
 				replicas = strconv.Itoa(int(c.Replicas))
 			}
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Kind, c.Name, dash(string(c.Role)), list(c.Images), replicas, dash(c.Exposure))

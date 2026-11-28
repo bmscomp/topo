@@ -70,6 +70,10 @@ func LoadResources(t *testing.T, path string) collect.Resources {
 			r.CronJobs = append(r.CronJobs, *o)
 		case *batchv1.Job:
 			r.Jobs = append(r.Jobs, *o)
+		case *corev1.Pod:
+			if collect.OperatorOwned(*o) { // the filter Collect applies
+				r.Pods = append(r.Pods, *o)
+			}
 		case *corev1.Service:
 			r.Services = append(r.Services, *o)
 		case *networkingv1.Ingress:

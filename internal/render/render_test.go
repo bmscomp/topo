@@ -174,3 +174,15 @@ func TestRenderAppTableNoEdgesHasNoInteractions(t *testing.T) {
 		t.Errorf("empty INTERACTIONS section printed:\n%s", buf.String())
 	}
 }
+
+func TestRenderAppTableOperatorReplicas(t *testing.T) {
+	a := model.App{Name: "kafka", Namespace: "x", Pattern: "monolith",
+		Components: []model.Component{{Kind: "StrimziPodSet", Name: "brokers", Namespace: "x", Replicas: 3}}}
+	var buf bytes.Buffer
+	if err := Render(&buf, a, "table"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "\nStrimziPodSet   brokers   -      -        3 ") {
+		t.Errorf("want StrimziPodSet replicas 3:\n%s", buf.String())
+	}
+}

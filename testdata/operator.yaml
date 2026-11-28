@@ -1,0 +1,105 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: krafter-kafka-brokers
+  namespace: kafka
+  labels:
+    app.kubernetes.io/part-of: strimzi-krafter
+spec:
+  selector:
+    strimzi.io/name: krafter-kafka
+  ports:
+    - port: 9092
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: krafter-brokers-1
+  namespace: kafka
+  labels:
+    app.kubernetes.io/part-of: strimzi-krafter
+    strimzi.io/name: krafter-kafka
+  ownerReferences:
+    - apiVersion: core.strimzi.io/v1beta2
+      kind: StrimziPodSet
+      name: krafter-brokers
+      uid: 7d1c0e4a-0000-4000-8000-000000000001
+      controller: true
+spec:
+  containers:
+    - name: kafka
+      image: quay.io/strimzi/kafka:1.2.0-kafka-4.3.1
+      ports:
+        - containerPort: 9092
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: krafter-brokers-0
+  namespace: kafka
+  labels:
+    app.kubernetes.io/part-of: strimzi-krafter
+    strimzi.io/name: krafter-kafka
+  ownerReferences:
+    - apiVersion: core.strimzi.io/v1beta2
+      kind: StrimziPodSet
+      name: krafter-brokers
+      uid: 7d1c0e4a-0000-4000-8000-000000000001
+      controller: true
+spec:
+  containers:
+    - name: kafka
+      image: quay.io/strimzi/kafka:1.2.0-kafka-4.3.1
+      ports:
+        - containerPort: 9092
+---
+# ignored: its ReplicaSet's Deployment already stands for it
+apiVersion: v1
+kind: Pod
+metadata:
+  name: api-5d9f8-abcde
+  namespace: kafka
+  labels:
+    app.kubernetes.io/part-of: strimzi-krafter
+  ownerReferences:
+    - apiVersion: apps/v1
+      kind: ReplicaSet
+      name: api-5d9f8
+      uid: 7d1c0e4a-0000-4000-8000-000000000002
+      controller: true
+spec:
+  containers:
+    - name: api
+      image: ghcr.io/acme/api:2.1
+---
+# ignored: a bare pod
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debug
+  namespace: kafka
+  labels:
+    app.kubernetes.io/part-of: strimzi-krafter
+spec:
+  containers:
+    - name: debug
+      image: busybox:1.36
+---
+# ignored: a static pod's mirror
+apiVersion: v1
+kind: Pod
+metadata:
+  name: etcd-node-1
+  namespace: kafka
+  labels:
+    app.kubernetes.io/part-of: strimzi-krafter
+  ownerReferences:
+    - apiVersion: v1
+      kind: Node
+      name: node-1
+      uid: 7d1c0e4a-0000-4000-8000-000000000003
+      controller: true
+spec:
+  containers:
+    - name: etcd
+      image: registry.k8s.io/etcd:3.5.15-0

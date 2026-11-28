@@ -27,6 +27,7 @@ type Resources struct {
 	DaemonSets      []appsv1.DaemonSet
 	CronJobs        []batchv1.CronJob
 	Jobs            []batchv1.Job
+	Pods            []corev1.Pod // only those OperatorOwned keeps
 	Services        []corev1.Service
 	Ingresses       []networkingv1.Ingress
 	HPAs            []autoscalingv2.HorizontalPodAutoscaler
@@ -56,6 +57,9 @@ func Collect(ctx context.Context, cs kubernetes.Interface, ns string) (Resources
 	r.DaemonSets = listAll(c, "daemonsets", cs.AppsV1().DaemonSets(ns).List, func(l *appsv1.DaemonSetList) []appsv1.DaemonSet { return l.Items })
 	r.CronJobs = listAll(c, "cronjobs", cs.BatchV1().CronJobs(ns).List, func(l *batchv1.CronJobList) []batchv1.CronJob { return l.Items })
 	r.Jobs = listAll(c, "jobs", cs.BatchV1().Jobs(ns).List, func(l *batchv1.JobList) []batchv1.Job { return slices.DeleteFunc(l.Items, ownedByCronJob) })
+	r.Pods = listAll(c, "pods", cs.CoreV1().Pods(ns).List, func(l *corev1.PodList) []corev1.Pod {
+		return slices.DeleteFunc(l.Items, func(p corev1.Pod) bool { return !OperatorOwned(p) })
+	})
 	r.Services = listAll(c, "services", cs.CoreV1().Services(ns).List, func(l *corev1.ServiceList) []corev1.Service { return l.Items })
 	r.Ingresses = listAll(c, "ingresses", cs.NetworkingV1().Ingresses(ns).List, func(l *networkingv1.IngressList) []networkingv1.Ingress { return l.Items })
 	r.HPAs = listAll(c, "horizontalpodautoscalers", cs.AutoscalingV2().HorizontalPodAutoscalers(ns).List, func(l *autoscalingv2.HorizontalPodAutoscalerList) []autoscalingv2.HorizontalPodAutoscaler {
@@ -102,4 +106,14 @@ func listAll[L interface{ GetContinue() string }, T any](c *collector, resource 
 // ownedByCronJob reports whether a CronJob created j: the CronJob already stands for it.
 func ownedByCronJob(j batchv1.Job) bool {
 	return slices.ContainsFunc(j.OwnerReferences, func(o metav1.OwnerReference) bool { return o.Kind == "CronJob" })
+}
+
+// OperatorOwned reports whether p's controller is an operator's custom resource (Strimzi's
+// StrimziPodSet, CloudNativePG's Cluster): the built-in owners already stand for their pods,
+// and a mirror pod's Node is not a workload.
+// shortcut: bare pods (no controller) are skipped, list them too if one-off pods matter.
+// shortcut: a pod behind a ReplicaSet a CRD owns (Argo Rollouts) is skipped with it, follow the ReplicaSet's owner if Rollouts matter.
+func OperatorOwned(p corev1.Pod) bool {
+	o := metav1.GetControllerOf(&p)
+	return o != nil && !slices.Contains([]string{"ReplicaSet", "StatefulSet", "DaemonSet", "Job", "Node"}, o.Kind)
 }

@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -119,5 +120,53 @@ func TestCollectDoesNotListConfigMapsOrPVCs(t *testing.T) {
 		if a.GetVerb() == "list" && (a.GetResource().Resource == "configmaps" || a.GetResource().Resource == "persistentvolumeclaims") {
 			t.Errorf("Collect listed %s", a.GetResource().Resource)
 		}
+	}
+}
+
+func ownedPod(name, kind string) *corev1.Pod {
+	p := &corev1.Pod{ObjectMeta: meta(name)}
+	if kind != "" {
+		p.OwnerReferences = []metav1.OwnerReference{{APIVersion: "v1", Kind: kind, Name: "owner", Controller: new(true)}}
+	}
+	return p
+}
+
+func TestOperatorOwned(t *testing.T) {
+	notController := ownedPod("x", "StrimziPodSet")
+	notController.OwnerReferences[0].Controller = nil
+	for _, tc := range []struct {
+		pod  *corev1.Pod
+		want bool
+	}{
+		{ownedPod("broker", "StrimziPodSet"), true},
+		{ownedPod("pg", "Cluster"), true},
+		{ownedPod("api", "ReplicaSet"), false},
+		{ownedPod("db-0", "StatefulSet"), false},
+		{ownedPod("agent", "DaemonSet"), false},
+		{ownedPod("migrate", "Job"), false},
+		{ownedPod("etcd", "Node"), false},
+		{ownedPod("debug", ""), false},
+		{notController, false},
+	} {
+		if got := OperatorOwned(*tc.pod); got != tc.want {
+			t.Errorf("OperatorOwned(%s owned by %v) = %v, want %v", tc.pod.Name, tc.pod.OwnerReferences, got, tc.want)
+		}
+	}
+}
+
+func TestCollectKeepsOnlyOperatorPods(t *testing.T) {
+	cs := fake.NewClientset(ownedPod("broker-0", "StrimziPodSet"), ownedPod("broker-1", "StrimziPodSet"),
+		ownedPod("api-x", "ReplicaSet"), ownedPod("debug", ""), ownedPod("etcd", "Node"))
+	r, _, err := Collect(context.Background(), cs, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range r.Pods {
+		got = append(got, p.Name)
+	}
+	slices.Sort(got)
+	if want := []string{"broker-0", "broker-1"}; !slices.Equal(got, want) {
+		t.Errorf("Pods = %v, want %v", got, want)
 	}
 }

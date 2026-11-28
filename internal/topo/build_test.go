@@ -169,3 +169,20 @@ func TestBuildSkipsAPIServerService(t *testing.T) {
 		t.Errorf("Build changed the caller's Services: %d left", len(r.Services))
 	}
 }
+
+func TestBuildOperatorPods(t *testing.T) {
+	s := Build(testutil.LoadResources(t, "../../testdata/operator.yaml"), config.Default())
+	i := slices.IndexFunc(s.Apps, func(a model.App) bool { return a.Namespace == "kafka" && a.Name == "strimzi-krafter" })
+	if i < 0 {
+		t.Fatalf("no app kafka/strimzi-krafter in %+v", s.Apps)
+	}
+	app := s.Apps[i]
+	const set = "StrimziPodSet/kafka/krafter-brokers"
+	j := slices.IndexFunc(app.Components, func(c model.Component) bool { return c.Key() == set })
+	if j < 0 || app.Components[j].Role != model.RoleQueue {
+		t.Errorf("components = %+v, want %s with role queue", app.Components, set)
+	}
+	if want := (model.Edge{From: "Service/kafka/krafter-kafka-brokers", To: set, Type: model.EdgeSelects}); !slices.Contains(app.Edges, want) {
+		t.Errorf("edges = %+v, want %+v", app.Edges, want)
+	}
+}

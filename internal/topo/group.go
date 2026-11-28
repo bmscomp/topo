@@ -2,6 +2,7 @@
 package topo
 
 import (
+	"cmp"
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
@@ -40,6 +41,25 @@ func workloads(r collect.Resources) []workload {
 	}
 	for _, j := range r.Jobs {
 		ws = append(ws, workload{"Job", j.ObjectMeta, j.Spec.Template, 0, nil})
+	}
+	// one workload per operator resource owning pods, read from its alphabetically first pod
+	// shortcut: that pod's spec stands for all, so its admission-injected volumes (kube-root-ca.crt)
+	// show up and its siblings' per-pod PVCs do not, read the owner custom resource if that matters.
+	owner := func(p corev1.Pod) string {
+		o := metav1.GetControllerOf(&p) // never nil: Pods holds only OperatorOwned ones
+		return p.Namespace + "/" + o.Kind + "/" + o.Name
+	}
+	pods := slices.SortedFunc(slices.Values(r.Pods), func(a, b corev1.Pod) int {
+		return cmp.Or(cmp.Compare(owner(a), owner(b)), cmp.Compare(a.Name, b.Name))
+	})
+	for i, p := range pods {
+		if i > 0 && owner(p) == owner(pods[i-1]) {
+			ws[len(ws)-1].replicas++
+			continue
+		}
+		o := metav1.GetControllerOf(&p)
+		m := metav1.ObjectMeta{Name: o.Name, Namespace: p.Namespace, Labels: p.Labels, Annotations: p.Annotations}
+		ws = append(ws, workload{o.Kind, m, corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: p.Labels}, Spec: p.Spec}, 1, nil})
 	}
 	return ws
 }

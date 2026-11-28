@@ -109,3 +109,22 @@ func TestGroupUnlabeledFallsBackToNamespace(t *testing.T) {
 		t.Errorf("components = %v", got)
 	}
 }
+
+func TestGroupOperatorPods(t *testing.T) {
+	apps := GroupApps(testutil.LoadResources(t, "../../testdata/operator.yaml"), config.Default())
+	app := apps["kafka/strimzi-krafter"]
+	if len(apps) != 1 || app == nil {
+		t.Fatalf("apps = %v, want only kafka/strimzi-krafter", slices.Sorted(maps.Keys(apps)))
+	}
+	// the ReplicaSet-owned, bare and mirror pods must not show up
+	if got, want := componentKeys(app), []string{"Service/kafka/krafter-kafka-brokers", "StrimziPodSet/kafka/krafter-brokers"}; !slices.Equal(got, want) {
+		t.Errorf("components = %v, want %v", got, want)
+	}
+	i := slices.IndexFunc(app.Components, func(c model.Component) bool { return c.Key() == "StrimziPodSet/kafka/krafter-brokers" })
+	if i < 0 {
+		t.Fatal("no StrimziPodSet/kafka/krafter-brokers")
+	}
+	if c := app.Components[i]; c.Replicas != 2 || !slices.Equal(c.Images, []string{"quay.io/strimzi/kafka:1.2.0-kafka-4.3.1"}) {
+		t.Errorf("krafter-brokers = %+v, want Replicas 2 and the kafka image", c)
+	}
+}

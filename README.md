@@ -56,7 +56,8 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
 
 ### How apps are built
 
-- **Grouping.** Every workload (Deployment, StatefulSet, DaemonSet, CronJob, Job) belongs to the app
+- **Grouping.** Every workload (Deployment, StatefulSet, DaemonSet, CronJob, Job, or an operator's
+  custom resource such as a StrimziPodSet that owns pods directly, read from its pods) belongs to the app
   named by the first `groupBy` label or annotation it carries. A workload with none of them is
   grouped as app `ns:<namespace>`, so operator-created or unlabeled workloads are never dropped.
   Services, Ingresses, HPAs, ConfigMaps, Secrets (names only) and PVCs join the app of the
@@ -144,7 +145,7 @@ compare:
 
 ## RBAC
 
-kubectl-topo needs `get` and `list` on exactly these kinds, and nothing on Secrets or Pods:
+kubectl-topo needs `get` and `list` on exactly these kinds, and nothing on Secrets:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -153,7 +154,7 @@ metadata:
   name: kubectl-topo-reader
 rules:
   - apiGroups: [""]
-    resources: [nodes, namespaces, services]
+    resources: [nodes, namespaces, services, pods]
     verbs: [get, list]
   - apiGroups: [apps]
     resources: [deployments, statefulsets, daemonsets]

@@ -8,12 +8,14 @@ import (
 	"github.com/bmscomp/kubectl-topo/internal/model"
 )
 
+// isWorkload reports whether kind runs pods: every kind but the others GroupApps adds,
+// so an operator's (StrimziPodSet) counts too.
 func isWorkload(kind string) bool {
 	switch kind {
-	case "Deployment", "StatefulSet", "DaemonSet", "CronJob", "Job":
-		return true
+	case "Service", "Ingress", "ConfigMap", "Secret", "PersistentVolumeClaim", "HorizontalPodAutoscaler":
+		return false
 	}
-	return false
+	return true
 }
 
 // ClassifyRoles sets every workload's Role and Exposure, and the Role of ConfigMaps, Secrets and PVCs.
