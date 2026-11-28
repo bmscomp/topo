@@ -1,5 +1,4 @@
 digraph {
-  rankdir=LR
   node [shape=box style=filled fillcolor="#ffdddd" color="#cc0000" fontcolor="#660000"]
   subgraph cluster_A {
     label=A

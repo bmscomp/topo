@@ -232,10 +232,11 @@ func report(w io.Writer, r compare.Report, format string) {
 		}
 		fmt.Fprintln(w, "  classDef gap fill:#fdd,stroke:#c00,color:#600")
 	case "dot":
-		fmt.Fprintln(w, "digraph {\n  rankdir=LR\n  node [shape=box style=filled fillcolor=\"#ffdddd\" color=\"#cc0000\" fontcolor=\"#660000\"]")
+		// top to bottom, so A and B sit side by side; invisible edges keep each side's gaps in order
+		fmt.Fprintln(w, "digraph {\n  node [shape=box style=filled fillcolor=\"#ffdddd\" color=\"#cc0000\" fontcolor=\"#660000\"]")
 		for _, side := range []string{"A", "B"} {
 			fmt.Fprintf(w, "  subgraph cluster_%s {\n    label=%s\n", side, side)
-			fmt.Fprintf(w, "    %s_none [style=invis]\n", side) // Graphviz drops a cluster with no nodes
+			prev := ""
 			for i, g := range r.Gaps {
 				missing, v := compare.MissingInA, g.A
 				if side == "B" {
@@ -248,7 +249,15 @@ func report(w io.Writer, r compare.Report, format string) {
 				if v != "" {
 					l += "\n" + v
 				}
-				fmt.Fprintf(w, "    %s%d [label=%s]\n", side, i, dotQuote(l))
+				cur := fmt.Sprintf("%s%d", side, i)
+				fmt.Fprintf(w, "    %s [label=%s]\n", cur, dotQuote(l))
+				if prev != "" {
+					fmt.Fprintf(w, "    %s -> %s [style=invis]\n", prev, cur)
+				}
+				prev = cur
+			}
+			if prev == "" {
+				fmt.Fprintf(w, "    %s_none [style=invis]\n", side) // Graphviz drops a cluster with no nodes
 			}
 			fmt.Fprintln(w, "  }")
 		}
