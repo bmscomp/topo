@@ -3,7 +3,7 @@ kind: Plugin
 metadata:
   name: topo
 spec:
-  version: v0.1.0
+  version: v0.1.1
   homepage: https://github.com/bmscomp/topo
   shortDescription: Show app topology and compare two clusters
   description: |
@@ -17,41 +17,41 @@ spec:
       matchLabels:
         os: darwin
         arch: amd64
-    uri: https://github.com/bmscomp/topo/releases/download/v0.1.0/kubectl-topo_darwin_amd64.tar.gz
-    sha256: c045e2f7086e1cbd9f5e965676b24c53c0e915ff45a36555b39637f330916338
+    uri: https://github.com/bmscomp/topo/releases/download/v0.1.1/kubectl-topo_darwin_amd64.tar.gz
+    sha256: 3df02eaaa99ce5ed8b47bcdd68d68682ee0dd64c6d5f173423dfdd143e1d7f8c
     bin: kubectl-topo
   - selector:
       matchLabels:
         os: darwin
         arch: arm64
-    uri: https://github.com/bmscomp/topo/releases/download/v0.1.0/kubectl-topo_darwin_arm64.tar.gz
-    sha256: c033e6811d2e1480593db8e7dede9e5ecee57a533740c42603cd41606a8a1f94
+    uri: https://github.com/bmscomp/topo/releases/download/v0.1.1/kubectl-topo_darwin_arm64.tar.gz
+    sha256: 90497eabcfba151270cb6668ed08746ec3e5b7c02c9fd1e383d2696cd5a5933a
     bin: kubectl-topo
   - selector:
       matchLabels:
         os: linux
         arch: amd64
-    uri: https://github.com/bmscomp/topo/releases/download/v0.1.0/kubectl-topo_linux_amd64.tar.gz
-    sha256: 454c76430818c241cc71b9334a1b9ddfac48a2c80bcd1ef87b809abb3f71bf7e
+    uri: https://github.com/bmscomp/topo/releases/download/v0.1.1/kubectl-topo_linux_amd64.tar.gz
+    sha256: bfe9fce315814f7fb02b345ed6fd011a3029e65ec10184216f3cd2295757c718
     bin: kubectl-topo
   - selector:
       matchLabels:
         os: linux
         arch: arm64
-    uri: https://github.com/bmscomp/topo/releases/download/v0.1.0/kubectl-topo_linux_arm64.tar.gz
-    sha256: 3149566ef4f2282c57220f03c2c9d5f01f2d3008e2118ff7c9e556ae3887734e
+    uri: https://github.com/bmscomp/topo/releases/download/v0.1.1/kubectl-topo_linux_arm64.tar.gz
+    sha256: 7038cd6f96b6136bd252bd79996948df052503f27ae2c57bc7434c3d1d8a062e
     bin: kubectl-topo
   - selector:
       matchLabels:
         os: windows
         arch: amd64
-    uri: https://github.com/bmscomp/topo/releases/download/v0.1.0/kubectl-topo_windows_amd64.tar.gz
-    sha256: 3ea37111d4cafdf077bd0ad5b8e295916788b5e8bd4b686290d8eeadef78b24e
+    uri: https://github.com/bmscomp/topo/releases/download/v0.1.1/kubectl-topo_windows_amd64.tar.gz
+    sha256: baabf6d0236830183ba6fcbdcab5493a7be9d606b95be87875a8c4eed70a46d0
     bin: kubectl-topo.exe
   - selector:
       matchLabels:
         os: windows
         arch: arm64
-    uri: https://github.com/bmscomp/topo/releases/download/v0.1.0/kubectl-topo_windows_arm64.tar.gz
-    sha256: 63356e643f873330da3b103a01180ac411c2029bc7a362e4057a13df80a01b97
+    uri: https://github.com/bmscomp/topo/releases/download/v0.1.1/kubectl-topo_windows_arm64.tar.gz
+    sha256: d3b866bdbfd3a7f6e90f1bd5ff6b0f697e6ce6a9e28747bcd68ac6e7ebc9efb6
     bin: kubectl-topo.exe
