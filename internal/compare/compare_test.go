@@ -227,3 +227,26 @@ func TestDiffExposureChange(t *testing.T) {
 		t.Errorf("iso = %v, gaps = %+v; want not iso, [%+v]", r.Iso, r.Gaps, want)
 	}
 }
+
+func TestDiffPortsOnlyWithOption(t *testing.T) {
+	b := shop(t)
+	for i := range b.Services {
+		if b.Services[i].Name == "api" {
+			b.Services[i].Spec.Ports[0].Port = 80
+		}
+	}
+	if r := Diff(build(shop(t)), build(b), config.CompareOptions{}); !r.Iso {
+		t.Errorf("without ports: gaps = %+v, want iso", r.Gaps)
+	}
+	r := Diff(build(shop(t)), build(b), config.CompareOptions{Ports: true})
+	want := Gap{Scope: "ports", Path: "shop/shop/Service/api", Kind: Changed, A: "8080", B: "80"}
+	if r.Iso || !slices.Equal(r.Gaps, []Gap{want}) {
+		t.Errorf("with ports: iso = %v, gaps = %+v; want [%+v]", r.Iso, r.Gaps, want)
+	}
+	// declaration order is not a difference
+	c := model.Component{Ports: []int32{443, 80}}
+	d := model.Component{Ports: []int32{80, 443}}
+	if ports(c) != ports(d) {
+		t.Errorf("ports(%v) = %q, ports(%v) = %q, want equal", c.Ports, ports(c), d.Ports, ports(d))
+	}
+}

@@ -10,6 +10,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/bmscomp/topo/internal/collect"
 	"github.com/bmscomp/topo/internal/config"
@@ -62,6 +63,7 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 			for _, w := range byNS[s.Namespace] {
 				if w.selects(s.Namespace, podSelector(s)) {
 					add(from, w.key(), model.EdgeSelects)
+					out[len(out)-1].ClosedPorts = closedPorts(s, w)
 				}
 			}
 		}
@@ -177,7 +179,33 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 	slices.SortFunc(out, func(a, b model.Edge) int {
 		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To), cmp.Compare(a.Type, b.Type))
 	})
-	return slices.Compact(out)
+	return slices.CompactFunc(out, func(a, b model.Edge) bool { return a.From == b.From && a.To == b.To && a.Type == b.Type })
+}
+
+// closedPorts returns the target ports of s that w's containers do not declare, by number or by
+// name; nil when w declares no port at all, since declaring container ports is optional.
+func closedPorts(s corev1.Service, w workload) []string {
+	var declared []corev1.ContainerPort
+	for _, ct := range slices.Concat(w.template.Spec.Containers, w.template.Spec.InitContainers) { // native sidecars are init containers
+		declared = append(declared, ct.Ports...)
+	}
+	if len(declared) == 0 {
+		return nil
+	}
+	var closed []string
+	for _, p := range s.Spec.Ports {
+		t := p.TargetPort
+		if t.Type == intstr.Int && t.IntVal == 0 {
+			t = intstr.FromInt32(p.Port) // unset: the API server defaults it to the Service port
+		}
+		open := slices.ContainsFunc(declared, func(c corev1.ContainerPort) bool {
+			return t.Type == intstr.String && c.Name == t.StrVal || t.Type == intstr.Int && c.ContainerPort == t.IntVal
+		})
+		if !open && !slices.Contains(closed, t.String()) {
+			closed = append(closed, t.String())
+		}
+	}
+	return closed
 }
 
 // hostEnv matches env var names whose value is a host, so a value that is only a Service name is a call.

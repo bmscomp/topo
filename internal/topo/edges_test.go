@@ -1,6 +1,7 @@
 package topo
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/bmscomp/topo/internal/collect"
 	"github.com/bmscomp/topo/internal/config"
@@ -300,6 +302,50 @@ func TestEdgesNetworkPolicyNoSelfAllows(t *testing.T) {
 	for _, s := range edgeStrings(shopEdges(t, r, config.Default())) {
 		if strings.HasSuffix(s, " allows") {
 			t.Errorf("unexpected allows edge %s", s)
+		}
+	}
+}
+
+func TestEdgesSelectsClosedPorts(t *testing.T) {
+	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
+	for i := range r.Services {
+		s := &r.Services[i]
+		switch s.Name {
+		case "api":
+			s.Spec.Ports[0].TargetPort = intstr.FromInt32(9090) // api listens on 8080
+		case "frontend":
+			s.Spec.Ports[0].TargetPort = intstr.FromString("http") // frontend's port 80 has no name
+		case "postgres":
+			s.Spec.Ports[0].TargetPort = intstr.IntOrString{} // unset: the Service port, 5432, which is open
+		case "redis":
+			s.Spec.Ports[0].TargetPort = intstr.FromInt32(1)
+		}
+	}
+	for i := range r.Deployments {
+		if r.Deployments[i].Name == "redis" { // declares no port: nothing to check against
+			r.Deployments[i].Spec.Template.Spec.Containers[0].Ports = nil
+		}
+	}
+	closed := map[string][]string{}
+	for _, e := range shopEdges(t, r, config.Default()) {
+		if e.Type == model.EdgeSelects && e.ClosedPorts != nil {
+			closed[e.From] = e.ClosedPorts
+		}
+	}
+	want := map[string][]string{"Service/shop/api": {"9090"}, "Service/shop/frontend": {"http"}}
+	if !maps.EqualFunc(closed, want, slices.Equal) {
+		t.Errorf("closed ports = %v, want %v", closed, want)
+	}
+
+	// naming frontend's container port opens it
+	for i := range r.Deployments {
+		if r.Deployments[i].Name == "frontend" {
+			r.Deployments[i].Spec.Template.Spec.Containers[0].Ports[0].Name = "http"
+		}
+	}
+	for _, e := range shopEdges(t, r, config.Default()) {
+		if e.From == "Service/shop/frontend" && e.ClosedPorts != nil {
+			t.Errorf("named port http: closed ports = %v, want none", e.ClosedPorts)
 		}
 	}
 }

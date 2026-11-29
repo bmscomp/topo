@@ -28,6 +28,7 @@ type CompareOptions struct {
 	IgnoreReplicas bool     `json:"ignoreReplicas"`
 	MatchByName    bool     `json:"matchByName"`
 	IgnoreKinds    []string `json:"ignoreKinds"`
+	Ports          bool     `json:"ports"` // compare component ports; off by default, so iso results stay as before
 }
 
 // Default returns a fresh copy of the built-in configuration.

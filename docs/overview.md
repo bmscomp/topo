@@ -321,7 +321,7 @@ staging and explains each gap.
   it shows.
 - It does not compare configuration. Env values, resource requests and limits, probes, security
   contexts, labels, annotations and ConfigMap or Secret contents are outside the model, and ports
-  are recorded but not compared. Two iso clusters can still behave differently; pair topo with a
+  are recorded but compared only with `compare.ports`. Two iso clusters can still behave differently; pair topo with a
   manifest diff when configuration matters.
 - It reads no custom resources. Gateway API routes, OpenShift Routes and service mesh resources
   are invisible, and an operator's resource is seen only through the pods it owns. Exposure comes

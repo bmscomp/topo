@@ -50,6 +50,8 @@ type Edge struct {
 	Type     EdgeType `json:"type"`
 	Inferred bool     `json:"inferred"`
 	Dangling bool     `json:"dangling,omitempty"` // To names an object the cluster does not have (an Ingress to a deleted Service)
+	// ClosedPorts, on a selects edge, are the Service's target ports (number or name) that To's containers do not declare.
+	ClosedPorts []string `json:"closedPorts,omitempty"`
 }
 
 type App struct {

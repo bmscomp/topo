@@ -21,7 +21,7 @@ const (
 )
 
 // Gap is one difference; Scope is "cluster", "app", "component", "image", "role", "exposure",
-// "edge", "pattern" or "replicas".
+// "edge", "pattern", "replicas" or (with CompareOptions.Ports) "ports".
 type Gap struct {
 	Scope string  `json:"scope"`
 	Path  string  `json:"path"`
@@ -79,6 +79,9 @@ func (r *Report) diffApp(k string, x, y model.App, o config.CompareOptions) {
 		}
 		r.changed("role", p, cmp.Or(string(c.Role), "-"), cmp.Or(string(d.Role), "-"))
 		r.changed("exposure", p, cmp.Or(c.Exposure, "-"), cmp.Or(d.Exposure, "-"))
+		if o.Ports {
+			r.changed("ports", p, ports(c), ports(d))
+		}
 		if !o.IgnoreReplicas && !scaled[ck] {
 			r.changed("replicas", p, strconv.Itoa(int(c.Replicas)), strconv.Itoa(int(d.Replicas)))
 		}
@@ -195,6 +198,15 @@ func short(key string) (string, string) {
 	kind, rest, _ := strings.Cut(key, "/")
 	_, name, _ := strings.Cut(rest, "/")
 	return kind + "/" + name, kind
+}
+
+// ports is c's ports sorted and joined by ",", "-" when it has none: declaration order is not a difference.
+func ports(c model.Component) string {
+	var ss []string
+	for _, p := range slices.Sorted(slices.Values(c.Ports)) {
+		ss = append(ss, strconv.Itoa(int(p)))
+	}
+	return cmp.Or(strings.Join(ss, ","), "-")
 }
 
 // archs is the sorted, deduplicated node architectures joined by ",".

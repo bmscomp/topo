@@ -192,7 +192,7 @@ func TestBuildOperatorPods(t *testing.T) {
 	if j < 0 || app.Components[j].Role != model.RoleQueue {
 		t.Errorf("components = %+v, want %s with role queue", app.Components, set)
 	}
-	if want := (model.Edge{From: "Service/kafka/krafter-kafka-brokers", To: set, Type: model.EdgeSelects}); !slices.Contains(app.Edges, want) {
+	if want := "Service/kafka/krafter-kafka-brokers→" + set + " selects"; !slices.Contains(edgeStrings(app.Edges), want) {
 		t.Errorf("edges = %+v, want %+v", app.Edges, want)
 	}
 }
@@ -219,7 +219,7 @@ func TestBuildOperatorPodsSelectOnSharedLabelsOnly(t *testing.T) {
 	for _, a := range Build(r, config.Default()).Apps {
 		got = append(got, a.Edges...)
 	}
-	if want := []model.Edge{{From: "Service/db/pg-any", To: "Cluster/db/pg", Type: model.EdgeSelects}}; !slices.Equal(got, want) {
+	if want := []string{"Service/db/pg-any→Cluster/db/pg selects"}; !slices.Equal(edgeStrings(got), want) {
 		t.Errorf("edges = %+v, want %+v", got, want)
 	}
 	if r.Pods[0].Labels["cnpg.io/instanceRole"] != "primary" {

@@ -517,6 +517,9 @@ func edgeType(e model.Edge) string {
 	if e.Dangling {
 		s += " (target missing)"
 	}
+	if len(e.ClosedPorts) > 0 {
+		s += " (closed port " + strings.Join(e.ClosedPorts, ",") + ")"
+	}
 	return s
 }
 

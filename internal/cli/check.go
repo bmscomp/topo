@@ -12,9 +12,9 @@ import (
 func (o *root) checkCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "check [A]",
-		Short: "Report edges to missing objects, Services selecting nothing and :latest images; exit 1 on any",
+		Short: "Report edges to missing objects, Services selecting nothing or closed ports, and :latest images; exit 1 on any",
 		Long: "Check the --context cluster, or A: a kube context name or a snapshot file, read as compare reads its sides.\n" +
-			"Rules: dangling-edge, service-selects-nothing, image-latest. Exit 0 when clean, 1 on any finding, 2 on error.",
+			"Rules: dangling-edge, service-selects-nothing, service-port-closed, image-latest. Exit 0 when clean, 1 on any finding, 2 on error.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var s model.Snapshot

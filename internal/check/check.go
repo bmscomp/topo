@@ -1,5 +1,5 @@
 // Package check finds defects a Snapshot already shows: edges to objects that do not exist,
-// Services that select nothing and images on :latest.
+// Services that select nothing or route to ports their pods do not declare, and images on :latest.
 package check
 
 import (
@@ -38,6 +38,9 @@ func Run(s model.Snapshot) []Finding {
 			}
 			if e.Type == model.EdgeSelects {
 				selects[e.From] = true
+			}
+			for _, p := range e.ClosedPorts {
+				add("service-port-closed", e.From, "targetPort "+p+" is not a container port of "+e.To)
 			}
 		}
 		for _, c := range a.Components {

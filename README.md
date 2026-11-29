@@ -178,7 +178,7 @@ kubectl topo apps   [-n NS | -A]             # all apps: ns, name, pattern, #com
 kubectl topo app NAME [-n NS]                # one app: components, images, edges, roles, pattern
 kubectl topo snapshot > prod.json            # full Snapshot as JSON, for offline compare
 kubectl topo compare A B                     # A/B = kube context name OR snapshot file path
-kubectl topo check [A]                       # edges to missing objects, Services selecting nothing, :latest images
+kubectl topo check [A]                       # edges to missing objects, unselected Services, closed ports, :latest images
 kubectl topo verify FILE...                  # check that saved output is unchanged since topo wrote it
 ```
 
@@ -239,7 +239,8 @@ no kube context is an error. A snapshot file whose [watermark](#verify) does not
 warning, its unknown fields ignored (topo v0.3 and earlier cannot read snapshots from later
 versions). `-n NS` compares only that namespace, snapshot files included.
 It reports gaps by scope: `cluster`, `app`,
-`component`, `image`, `role`, `exposure`, `edge`, `pattern` and `replicas`. Cluster gaps
+`component`, `image`, `role`, `exposure`, `edge`, `pattern`, `replicas` and, with `compare.ports`
+in the config, `ports`. Cluster gaps
 (version, node count, architectures) are shown but do not break iso; every other gap does.
 
 | Flag | Meaning |
@@ -256,12 +257,13 @@ Exit codes, for CI: `0` iso, `1` not iso, `2` error.
 ### Check
 
 `check [A]` reads the `--context` cluster, or A as `compare` reads a side (a kube context or a
-snapshot file), and reports three defects the topology already shows:
+snapshot file), and reports four defects the topology already shows:
 
 | Rule | Finding |
 | --- | --- |
 | `dangling-edge` | an Ingress routes to a Service, or an HPA scales a workload, that does not exist |
 | `service-selects-nothing` | a Service has a selector but no workload matches it |
+| `service-port-closed` | a Service's `targetPort` (a number, or a name) is not a container port of a workload it selects; not checked for a workload that declares no ports |
 | `image-latest` | an image has no tag, or the tag `latest`, and no digest |
 
 Output is `table`, `json` (a list, `[]` when clean) or `yaml`. Exit codes: `0` clean, `1` any
@@ -306,6 +308,7 @@ only the roles it names.
 | `compare.ignoreReplicas` | `false` | as `--ignore-replicas` |
 | `compare.matchByName` | `false` | as `--match-by-name` |
 | `compare.ignoreKinds` | `[]` | component kinds (for example `HorizontalPodAutoscaler`) left out of compare, with their edges |
+| `compare.ports` | `false` | also compare each component's ports (container ports, Service ports), in any order; no flag |
 
 A full example, showing every key with its default value except `compare.ignoreKinds`:
 
@@ -331,6 +334,7 @@ compare:
   ignoreTags: false
   ignoreReplicas: false
   matchByName: false
+  ports: false
   ignoreKinds:
     - HorizontalPodAutoscaler
 ```

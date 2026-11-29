@@ -27,7 +27,7 @@ func TestRules(t *testing.T) {
 			{Kind: "Service", Name: "payments", Namespace: "shop", Role: model.RoleExternal},
 		},
 		Edges: []model.Edge{
-			{From: "Service/shop/api", To: "Deployment/shop/api", Type: model.EdgeSelects},
+			{From: "Service/shop/api", To: "Deployment/shop/api", Type: model.EdgeSelects, ClosedPorts: []string{"9090"}},
 			{From: "Ingress/shop/web", To: "Service/shop/gone", Type: model.EdgeRoutes, Dangling: true},
 		},
 	}}}
@@ -35,6 +35,7 @@ func TestRules(t *testing.T) {
 		{Rule: "image-latest", App: "shop/web", Object: "Deployment/api", Detail: "docker.io/library/nginx:latest"},
 		{Rule: "image-latest", App: "shop/web", Object: "Deployment/old", Detail: "docker.io/library/busybox:latest"},
 		{Rule: "dangling-edge", App: "shop/web", Object: "Ingress/web", Detail: "routes to Service/shop/gone, which does not exist"},
+		{Rule: "service-port-closed", App: "shop/web", Object: "Service/api", Detail: "targetPort 9090 is not a container port of Deployment/shop/api"},
 		{Rule: "service-selects-nothing", App: "shop/web", Object: "Service/orphan", Detail: "its selector matches no workload"},
 	}
 	got := Run(s)

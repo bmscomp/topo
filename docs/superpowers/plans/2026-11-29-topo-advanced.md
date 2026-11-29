@@ -104,9 +104,11 @@ Ordered by value per line of code. Each phase is shippable on its own.
   doing: `ipBlock` pseudo-components (CIDRs differ per cluster, so every one would be a compare
   gap) and edges for rules with no peers (allow-all, an edge from every workload says nothing).
 - **Default container annotation** for roles.
-- **Port resolution**: Service port → targetPort → container port, so a `calls` edge to `api:8080`
-  can be checked against what `api` exposes. Ports are already in the snapshot; compare them
-  behind one `compare.ports` option, off by default so existing iso results do not change.
+- **Ports. Done 2026-11-29, changed in review:** instead of checking `calls` edges against
+  ports (it needs ports parsed out of env text and only fires when a value has one), each
+  `selects` edge carries `closedPorts`, the Service target ports its workload does not declare,
+  and `check` reports them as `service-port-closed`. `compare.ports` (config only, off by
+  default) compares component ports, in any order.
 
 ### Phase 2: custom resources, discovery-gated
 
@@ -131,7 +133,7 @@ Rules are those the snapshot already answers:
 - a Service with a selector that selects no workload;
 - an image on `:latest` (the normalized form gives untagged images `:latest`, so one check covers both).
 
-Add the port rule after Phase 1.
+The port rule (`service-port-closed`) was added with Phase 1.
 
 ### Phase 4: accepted gaps
 
