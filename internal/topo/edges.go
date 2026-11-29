@@ -51,6 +51,8 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 		if from := "Ingress/" + ing.Namespace + "/" + ing.Name; in(from) {
 			for _, svc := range ingressServices(ing) {
 				add(from, "Service/"+ing.Namespace+"/"+svc, model.EdgeRoutes)
+				_, ok := svcs[ing.Namespace+"/"+svc]
+				out[len(out)-1].Dangling = !ok
 			}
 		}
 	}
@@ -66,7 +68,9 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 	for _, h := range r.HPAs {
 		if from := "HorizontalPodAutoscaler/" + h.Namespace + "/" + h.Name; in(from) {
 			ref := h.Spec.ScaleTargetRef
-			add(from, ref.Kind+"/"+h.Namespace+"/"+ref.Name, model.EdgeScales)
+			to := ref.Kind + "/" + h.Namespace + "/" + ref.Name
+			add(from, to, model.EdgeScales)
+			out[len(out)-1].Dangling = !slices.ContainsFunc(ws, func(w workload) bool { return w.key() == to })
 		}
 	}
 	for _, w := range ws {

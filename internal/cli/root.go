@@ -25,6 +25,9 @@ import (
 // ErrNotIso is what compare returns when the two sides are not iso; main exits 1 on it.
 var ErrNotIso = errors.New("not iso")
 
+// ErrFindings is what check returns when it finds a defect; main exits 1 on it.
+var ErrFindings = errors.New("findings")
+
 // ErrNotVerified is what verify returns when a file is unsigned or modified; main exits 1 on it.
 var ErrNotVerified = errors.New("not verified")
 
@@ -63,7 +66,7 @@ func NewRoot(streams genericiooptions.IOStreams, newClient func(context string) 
 	cmd.PersistentFlags().StringVarP(&o.output, "output", "o", "", "output format: table|tree|json|yaml|mermaid|dot (default: the config's output, else table)")
 	cmd.PersistentFlags().StringVar(&o.configPath, "config", "", "config file (default $XDG_CONFIG_HOME/kubectl-topo/config.yaml)")
 	cmd.Flags().Bool("version", false, "version for kubectl topo") // cobra's default takes -v, kubectl's verbosity habit
-	cmd.AddCommand(o.clusterCmd(), o.appsCmd(), o.appCmd(), o.snapshotCmd(), o.compareCmd(), o.verifyCmd())
+	cmd.AddCommand(o.clusterCmd(), o.appsCmd(), o.appCmd(), o.snapshotCmd(), o.compareCmd(), o.checkCmd(), o.verifyCmd())
 	return cmd
 }
 

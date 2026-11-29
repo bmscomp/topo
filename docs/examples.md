@@ -97,8 +97,10 @@ misc                 ns:misc                 monolith       1            -      
 shop                 shop                    event-driven   18           frontend      docker.io/library/nginx:1.27,docker.io/library/postgres:16,docker.io/library/rabbitmq:3,docker.io/library/redis:7,ghcr.io/acme/api:2.1,ghcr.io/acme/report:2.1,ghcr.io/acme/worker:2.1
 ```
 
-`cluster` lists the nodes, then each namespace with the number of apps found in it. The `kube-*`
-namespaces are excluded by default, so they count 0 apps whatever runs in them; `-n kube-system`
+`cluster` lists the nodes, then each namespace with the number of apps found in it. The namespaces
+`kube-system`, `kube-public` and `kube-node-lease` are excluded by default (the
+`excludeNamespaces` config key; names must match exactly), so they count 0 apps whatever runs in
+them; `-n kube-system`
 shows that namespace anyway. `apps` has one
 row per app (`-A` is the default). `shop` is named after its `app.kubernetes.io/part-of` label; the
 other two carry no grouping label, so they are named after their namespace: kind's storage
@@ -485,6 +487,7 @@ Goal: save prod's topology at release time, then see what has drifted since.
 $ kubectl topo --context prod snapshot > prod.json
 $ head -30 prod.json
 {
+  "schemaVersion": 1,
   "cluster": {
     "context": "prod",
     "version": "v1.37.0",
@@ -513,7 +516,6 @@ $ head -30 prod.json
       "name": "ns:local-path-storage",
       "namespace": "local-path-storage",
       "pattern": "monolith",
-      "components": [
 ```
 
 `snapshot` always writes JSON: the cluster, then every app. Compared right away with the live

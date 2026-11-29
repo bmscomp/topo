@@ -49,6 +49,7 @@ type Edge struct {
 	To       string   `json:"to"`
 	Type     EdgeType `json:"type"`
 	Inferred bool     `json:"inferred"`
+	Dangling bool     `json:"dangling,omitempty"` // To names an object the cluster does not have (an Ingress to a deleted Service)
 }
 
 type App struct {
@@ -75,8 +76,13 @@ type ClusterInfo struct {
 	Namespaces []string `json:"namespaces"`
 }
 
+// SchemaVersion is the Snapshot format this build writes. Bump it whenever a field is added,
+// so an older topo reading the file knows to ignore what it does not know.
+const SchemaVersion = 1
+
 type Snapshot struct {
-	Cluster  ClusterInfo `json:"cluster"`
-	Apps     []App       `json:"apps"`
-	Warnings []string    `json:"warnings"`
+	SchemaVersion int         `json:"schemaVersion"` // 0 in snapshots from before it existed (v0.3 and older)
+	Cluster       ClusterInfo `json:"cluster"`
+	Apps          []App       `json:"apps"`
+	Warnings      []string    `json:"warnings"`
 }

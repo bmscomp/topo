@@ -18,9 +18,10 @@ import (
 func Build(r collect.Resources, cfg config.Config) model.Snapshot {
 	// every list non-nil, so -o json/yaml print [] rather than null
 	s := model.Snapshot{
-		Cluster:  model.ClusterInfo{Context: r.Context, Version: r.Version, Nodes: []model.Node{}, Namespaces: []string{}},
-		Apps:     []model.App{},
-		Warnings: []string{},
+		SchemaVersion: model.SchemaVersion,
+		Cluster:       model.ClusterInfo{Context: r.Context, Version: r.Version, Nodes: []model.Node{}, Namespaces: []string{}},
+		Apps:          []model.App{},
+		Warnings:      []string{},
 	}
 	for _, n := range r.Nodes {
 		s.Cluster.Nodes = append(s.Cluster.Nodes, node(n))

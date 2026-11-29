@@ -112,9 +112,11 @@ its version and lists exactly these kinds, 500 items at a time:
 Some of that is dropped straight away:
 
 - Jobs created by a CronJob: the CronJob stands for them.
-- Pods, except unfinished ones whose controller is an operator's custom resource (Strimzi's
-  StrimziPodSet, CloudNativePG's Cluster). Pods of a ReplicaSet, StatefulSet, DaemonSet or Job
-  are already represented by their owner.
+- Pods, except unfinished ones whose controller is not a ReplicaSet, StatefulSet, DaemonSet, Job
+  or Node: in practice an operator's custom resource (Strimzi's StrimziPodSet, CloudNativePG's
+  Cluster), or a legacy ReplicationController. Pods of a ReplicaSet, StatefulSet, DaemonSet or Job
+  are already represented by their owner, and mirror pods, whose controller is their Node, are
+  not workloads.
 - The `default/kubernetes` Service, which is the API server on every cluster.
 - Everything in `excludeNamespaces` (by default `kube-system`, `kube-public` and
   `kube-node-lease`), unless you ask for that namespace with `-n`.
@@ -182,8 +184,12 @@ kinds of evidence:
 | `calls` | workload → Service | container env values and args | guess |
 
 **Spec edges** are facts about what the objects declare. They do not check that the target exists
-or that traffic flows: an Ingress pointing at a deleted Service keeps its `routes` edge. `mounts`
-covers env references as well as volume mounts.
+or that traffic flows: an Ingress pointing at a deleted Service keeps its `routes` edge. Two cases
+are checked, because topo lists their targets: a `routes` edge to a Service and a `scales` edge to
+a workload that the cluster does not have are marked `(target missing)` in tables and trees and
+`"dangling": true` in JSON and YAML (an HPA on an Argo Rollout is one, since topo does not read
+Rollouts). ConfigMaps, Secrets and PVCs are not listed, so a `mounts` edge to a missing one is not
+marked. `mounts` covers env references as well as volume mounts.
 
 **`allows` edges** say a NetworkPolicy lets one workload's pods reach another's. They say nothing
 about whether that traffic happens. Only ingress rules are read, and only `from` peers with a
@@ -291,8 +297,9 @@ HPA and its `scales` edge are compared instead. DaemonSets, CronJobs and Jobs ha
 count, since a DaemonSet's follows the node count. Replicas are the count the spec asks for,
 except for operator-owned components, where they are the pod count when the snapshot was taken.
 
-Ports, the namespace list, node names, kubelet versions and warnings are not compared, nor is
-anything else outside the model.
+Ports, the namespace list, the context name, each node's name, role, OS, kubelet version and
+Ready state, the namespaces of components and edges, and warnings are not compared, nor is
+anything outside the model.
 
 The exit code is `0` when iso, `1` when not, `2` on error, so a CI job can fail on drift.
 [Example 5](examples.md#5-is-staging-the-same-as-prod) compares prod with a deliberately drifted

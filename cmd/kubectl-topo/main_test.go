@@ -63,6 +63,10 @@ func TestExitCodes(t *testing.T) {
 	if err := os.WriteFile(edited, bytes.Replace(b, []byte(`"replicas": 3`), []byte(`"replicas": 4`), 1), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	latest := filepath.Join(t.TempDir(), "latest.json") // no watermark: it still loads
+	if err := os.WriteFile(latest, bytes.Replace(bytes.TrimRight(b, " \t\n"), []byte("nginx:1.27"), []byte("nginx:latest"), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	noClient := func(name string) (kubernetes.Interface, error) {
 		t.Errorf("newClient(%q) called", name)
 		return nil, errors.New("no cluster")
@@ -81,6 +85,10 @@ func TestExitCodes(t *testing.T) {
 		{"verify edited", noClient, []string{"verify", shop, edited}, 1},
 		{"verify missing file", noClient, []string{"verify", "nope.json"}, 2},
 		{"compare edited snapshot", noClient, []string{"compare", edited, shop}, 2},
+		{"check clean", noClient, []string{"check", shop}, 0},
+		{"check finding", noClient, []string{"check", latest}, 1},
+		{"check live", nil, []string{"check"}, 2}, // no kubeconfig in the test: an error, not a finding
+		{"check mermaid", noClient, []string{"check", shop, "-o", "mermaid"}, 2},
 	} {
 		code, _, errOut := runMain(t, tc.newClient, tc.args...)
 		if code != tc.code {

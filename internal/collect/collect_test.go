@@ -77,6 +77,47 @@ func TestCollectForbiddenIsWarning(t *testing.T) {
 	}
 }
 
+func forbid(cs *fake.Clientset, resource string) {
+	cs.PrependReactor("list", resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: resource}, "", errors.New("rbac"))
+	})
+}
+
+// kinds are listed concurrently: warnings still come in kind order, whichever list answers first.
+func TestCollectWarningsInKindOrder(t *testing.T) {
+	for range 20 {
+		cs := fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "shop"}})
+		for _, r := range []string{"networkpolicies", "nodes", "ingresses"} {
+			forbid(cs, r)
+		}
+		_, warnings, err := Collect(context.Background(), cs, "nope")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, w := range warnings {
+			got = append(got, strings.TrimSuffix(strings.Fields(w)[1], ":"))
+		}
+		if want := []string{"nodes", `"nope"`, "ingresses", "networkpolicies"}; !slices.Equal(got, want) {
+			t.Fatalf("warnings = %q, want them for %v in that order", warnings, want)
+		}
+	}
+}
+
+func TestCollectHardErrorFails(t *testing.T) {
+	cs := fake.NewClientset(&appsv1.Deployment{ObjectMeta: meta("api")})
+	cs.PrependReactor("list", "services", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("connection refused")
+	})
+	r, warnings, err := Collect(context.Background(), cs, "")
+	if err == nil || err.Error() != "list services: connection refused" {
+		t.Errorf("err = %v, want list services: connection refused", err)
+	}
+	if len(r.Deployments) != 0 || warnings != nil {
+		t.Errorf("on error: deployments = %v, warnings = %v, want none", r.Deployments, warnings)
+	}
+}
+
 func TestCollectSkipsCronJobOwnedJobs(t *testing.T) {
 	owned := &batchv1.Job{ObjectMeta: meta("report-1")}
 	owned.OwnerReferences = []metav1.OwnerReference{{APIVersion: "batch/v1", Kind: "CronJob", Name: "report"}}

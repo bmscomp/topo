@@ -77,10 +77,20 @@ func (o *root) side(ctx context.Context, cfg config.Config, arg string) (model.S
 	if err := watermark.Verify(b); errors.Is(err, watermark.ErrModified) {
 		return model.Snapshot{}, err
 	}
-	// strict decode: an app or compare JSON, or any other object, must not load as an empty Snapshot
+	// strict decode: an app or compare JSON, or any other object, must not load as an empty Snapshot;
+	// a snapshot from a newer topo decodes leniently instead, its new fields ignored
+	var head struct {
+		SchemaVersion int `json:"schemaVersion"`
+	}
+	_ = json.Unmarshal(b, &head) // a malformed file fails the decode below
 	var s model.Snapshot
 	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
+	if head.SchemaVersion <= model.SchemaVersion {
+		dec.DisallowUnknownFields()
+	} else {
+		fmt.Fprintf(o.streams.ErrOut, "Warning: %s was written by a newer kubectl-topo (snapshot schema %d, this one reads %d): fields it does not know are ignored\n",
+			arg, head.SchemaVersion, model.SchemaVersion)
+	}
 	if err := dec.Decode(&s); err != nil {
 		return model.Snapshot{}, fmt.Errorf("not a snapshot file: %w", err)
 	}

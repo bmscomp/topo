@@ -9,7 +9,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 
 	"github.com/bmscomp/topo/internal/collect"
 	"github.com/bmscomp/topo/internal/config"
@@ -159,9 +158,17 @@ func (w workload) refs() []model.Component {
 }
 
 // selects reports whether the non-empty selector picks w's pods in namespace ns.
+// A plain map match, not labels.SelectorFromSet: building a selector per Service×workload pair was half of Build.
 func (w workload) selects(ns string, selector map[string]string) bool {
-	return len(selector) > 0 && w.Namespace == ns &&
-		labels.SelectorFromSet(selector).Matches(labels.Set(w.template.Labels))
+	if len(selector) == 0 || w.Namespace != ns {
+		return false
+	}
+	for k, v := range selector {
+		if got, ok := w.template.Labels[k]; !ok || got != v { // a key must be present, even for an empty value
+			return false
+		}
+	}
+	return true
 }
 
 // podSelector is the Service's pod selector; Kubernetes ignores it on ExternalName Services.

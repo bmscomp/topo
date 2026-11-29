@@ -230,6 +230,11 @@ snapshots trustworthy:
 - **Take them with an identity that can list everything.** A kind skipped for lack of permission
   is missing from the snapshot for good, and `compare` does not repeat the snapshot's warnings.
   Check when you take it: `jq .warnings prod.json` should print `[]`.
+- **Mixed topo versions work, newer to older within limits.** A snapshot carries a
+  `schemaVersion`. A topo reading a snapshot from a newer topo ignores the fields it does not know
+  and warns on stderr; a snapshot from an older topo (v0.3 and earlier wrote no `schemaVersion`)
+  loads as before. topo v0.3 and earlier refuse snapshots that carry the field, so upgrade the
+  reading side first.
 - **Name them `*.json`.** `compare` reads an argument as a file when the file exists, else as a
   context name. A missing name that ends in `.json` or contains a `/` is an error (exit `2`)
   rather than a confusing context lookup, unless a kube context has that exact name.
@@ -248,7 +253,9 @@ kubectl topo verify prod.json && kubectl topo compare prod.json prod
 
 `verify` exits `1` when the file was edited or has no watermark. With the default key, anyone who
 reads topo's source can recompute the watermark after an edit. Share a secret in
-`KUBECTL_TOPO_KEY` between the job that takes snapshots and the jobs that verify them, or sign
+`KUBECTL_TOPO_KEY` between the job that takes snapshots and every job that runs `verify` or
+`compare` on them: `compare` checks the watermark with that key and refuses a snapshot signed with
+a different one (exit `2`). Or sign
 snapshots, for example with `cosign sign-blob`, when they travel between people who do not share
 that secret.
 
@@ -302,7 +309,9 @@ overrides it ([reference](../README.md#compare)).
 ## Use the exit code in CI
 
 `compare` exits `0` when iso, `1` when not, and `2` on error: a bad config, a missing snapshot or
-an unreachable cluster. The other commands exit `0` or `2`.
+an unreachable cluster. `verify` exits `0` when every file is unchanged, `1` when one was edited or
+has no watermark, and `2` when a file cannot be read. `check` exits `0` when clean, `1` on any
+finding and `2` on error. The other commands exit `0` or `2`.
 [Example 7](examples.md#7-stop-a-deploy-when-environments-drift) gates a deploy on it.
 
 Two traps:
@@ -353,6 +362,7 @@ jobs:
       - name: Compare prod with the release snapshot
         env:
           KUBECONFIG_DATA: ${{ secrets.PROD_KUBECONFIG }}
+          # KUBECTL_TOPO_KEY: ${{ secrets.KUBECTL_TOPO_KEY }}  # if the snapshot was written with a key
         run: |
           printf '%s' "$KUBECONFIG_DATA" > "$RUNNER_TEMP/kubeconfig"
           export KUBECONFIG="$RUNNER_TEMP/kubeconfig"

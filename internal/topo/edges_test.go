@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -22,6 +23,9 @@ func edgeStrings(es []model.Edge) []string {
 		if e.Inferred {
 			s += " inferred"
 		}
+		if e.Dangling {
+			s += " dangling"
+		}
 		out = append(out, s)
 	}
 	return out
@@ -34,6 +38,26 @@ func shopEdges(t *testing.T, r collect.Resources, cfg config.Config) []model.Edg
 		t.Fatal("no shop/shop app")
 	}
 	return Edges(app, r, cfg)
+}
+
+func TestEdgesToMissingTargetsAreDangling(t *testing.T) {
+	m := metav1.ObjectMeta{Name: "web", Namespace: "shop", Labels: map[string]string{"app": "shop"}}
+	r := collect.Resources{
+		Ingresses: []networkingv1.Ingress{{ObjectMeta: m, Spec: networkingv1.IngressSpec{
+			DefaultBackend: &networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{Name: "gone"}},
+		}}},
+		HPAs: []autoscalingv2.HorizontalPodAutoscaler{{ObjectMeta: m, Spec: autoscalingv2.HorizontalPodAutoscalerSpec{
+			ScaleTargetRef: autoscalingv2.CrossVersionObjectReference{Kind: "Rollout", Name: "web"},
+		}}},
+	}
+	got := edgeStrings(shopEdges(t, r, config.Default()))
+	want := []string{
+		"HorizontalPodAutoscaler/shop/web→Rollout/shop/web scales dangling",
+		"Ingress/shop/web→Service/shop/gone routes dangling",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("edges = %q, want %q", got, want)
+	}
 }
 
 func TestEdgesShop(t *testing.T) {

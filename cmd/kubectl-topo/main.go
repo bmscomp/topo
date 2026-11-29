@@ -23,14 +23,14 @@ func main() {
 }
 
 // run executes kubectl-topo args and returns the exit code: 0 on success and iso,
-// 1 when compare finds the clusters not iso or verify finds a file changed, 2 on error.
+// 1 when compare finds the clusters not iso, check finds a defect or verify finds a file changed, 2 on error.
 // newClient is as in cli.NewRoot.
 func run(args []string, streams genericiooptions.IOStreams, newClient func(context string) (kubernetes.Interface, error)) int {
 	cmd := cli.NewRoot(streams, newClient)
 	cmd.Version = version
 	cmd.SetArgs(args)
 	err := cmd.Execute()
-	if errors.Is(err, cli.ErrNotIso) || errors.Is(err, cli.ErrNotVerified) {
+	if errors.Is(err, cli.ErrNotIso) || errors.Is(err, cli.ErrFindings) || errors.Is(err, cli.ErrNotVerified) {
 		return 1
 	}
 	if err != nil {

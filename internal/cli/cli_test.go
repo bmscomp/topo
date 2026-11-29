@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 	"k8s.io/client-go/kubernetes"
@@ -296,6 +297,39 @@ func TestCompareRejectsNonSnapshotJSON(t *testing.T) {
 	}
 }
 
+func TestCompareSnapshotSchemaVersions(t *testing.T) {
+	snap := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
+	b, err := os.ReadFile(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"schemaVersion":1`) {
+		t.Fatalf("snapshot lacks schemaVersion 1: %s", b)
+	}
+	// a field this version does not know: refused at its own schema version, ignored from a newer one
+	extra := strings.Replace(string(b), `"schemaVersion":1`, `"schemaVersion":1,"owners":[]`, 1)
+	newer := strings.Replace(extra, `"schemaVersion":1`, `"schemaVersion":99`, 1)
+
+	streams, _, out, errOut := genericiooptions.NewTestIOStreams()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cmd := NewRoot(streams, noClient(t))
+	cmd.SetArgs([]string{"compare", writeFile(t, "newer.json", newer), snap})
+	if err := cmd.Execute(); err != nil {
+		t.Errorf("newer schema: err = %v, want iso\n%s", err, out)
+	}
+	if !strings.Contains(errOut.String(), "newer kubectl-topo") {
+		t.Errorf("newer schema: stderr lacks the warning: %q", errOut)
+	}
+	if _, err := run(t, noClient(t), "compare", writeFile(t, "extra.json", extra), snap); err == nil || !strings.Contains(err.Error(), "not a snapshot file") {
+		t.Errorf("unknown field at schema 1: err = %v, want not a snapshot file", err)
+	}
+	// snapshots from before schemaVersion (v0.3 and older) still load
+	old := strings.Replace(string(b), `"schemaVersion":1,`, ``, 1)
+	if _, err := run(t, noClient(t), "compare", writeFile(t, "old.json", old), snap); err != nil {
+		t.Errorf("no schemaVersion: err = %v, want iso", err)
+	}
+}
+
 func TestVersionFlag(t *testing.T) {
 	streams, _, out, _ := genericiooptions.NewTestIOStreams()
 	cmd := NewRoot(streams, noClient(t))
@@ -317,5 +351,25 @@ func TestNoVersionShorthand(t *testing.T) {
 	cmd.SetArgs([]string{"-v"})
 	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "unknown shorthand flag") {
 		t.Errorf("-v: got error %v, want unknown shorthand flag", err)
+	}
+}
+
+func TestCheck(t *testing.T) {
+	out, err := run(t, fakeFrom(t, shopYAML), "check")
+	if err != nil || !strings.Contains(out, "No findings.") {
+		t.Errorf("clean shop: err = %v, out = %q", err, out)
+	}
+	if out, err := run(t, fakeFrom(t, shopYAML), "check", "-o", "json"); err != nil || !strings.HasPrefix(out, "[]") {
+		t.Errorf("clean shop -o json: err = %v, out = %q, want []", err, out)
+	}
+	objs := testutil.LoadObjects(t, shopYAML)
+	for _, o := range objs {
+		if d, ok := o.(*appsv1.Deployment); ok && d.Name == "worker" {
+			d.Spec.Template.Spec.Containers[0].Image = "ghcr.io/acme/worker"
+		}
+	}
+	out, err = run(t, func(string) (kubernetes.Interface, error) { return fake.NewClientset(objs...), nil }, "check")
+	if !errors.Is(err, ErrFindings) || !strings.Contains(out, "image-latest   shop/shop   Deployment/worker   ghcr.io/acme/worker:latest") {
+		t.Errorf("untagged worker: err = %v, out:\n%s", err, out)
 	}
 }

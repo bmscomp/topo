@@ -29,7 +29,7 @@ looks like prod. topo reads the cluster and answers those three questions
 
 Contents: [Documentation](#documentation) · [Install](#install) · [Quick start](#quick-start) ·
 [Example output](#example-output) · [Commands](#commands) ·
-[How apps are built](#how-apps-are-built) · [Compare](#compare) · [Verify](#verify) ·
+[How apps are built](#how-apps-are-built) · [Compare](#compare) · [Check](#check) · [Verify](#verify) ·
 [Configuration](#configuration) · [RBAC](#rbac) · [Testing](#testing) ·
 [Development](#development) · [License](#license)
 
@@ -178,6 +178,7 @@ kubectl topo apps   [-n NS | -A]             # all apps: ns, name, pattern, #com
 kubectl topo app NAME [-n NS]                # one app: components, images, edges, roles, pattern
 kubectl topo snapshot > prod.json            # full Snapshot as JSON, for offline compare
 kubectl topo compare A B                     # A/B = kube context name OR snapshot file path
+kubectl topo check [A]                       # edges to missing objects, Services selecting nothing, :latest images
 kubectl topo verify FILE...                  # check that saved output is unchanged since topo wrote it
 ```
 
@@ -207,12 +208,16 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
 - **Grouping.** Every workload (Deployment, StatefulSet, DaemonSet, CronJob, Job, or an operator's
   custom resource such as a StrimziPodSet that owns pods directly, read from its unfinished pods) belongs to the app
   named by the first `groupBy` label or annotation it carries. A workload with none of them is
-  grouped as app `ns:<namespace>`, so operator-created or unlabeled workloads are never dropped.
+  grouped as app `ns:<namespace>`, so unlabeled workloads are never dropped. Bare pods (no
+  controller) and pods behind a ReplicaSet that a custom resource owns (such as an Argo Rollout)
+  are not shown; see [what topo reads](docs/overview.md#what-it-reads).
   Services, Ingresses, HPAs, ConfigMaps, Secrets (names only) and PVCs join the app of the
   workloads they select, route to, scale or are mounted by.
 - **Interactions** (edges): `routes` (Ingress to Service), `selects` (Service to workload),
   `mounts` (workload to ConfigMap, Secret or PVC), `scales` (HPA to workload), `allows`
-  (NetworkPolicy), and `calls` (workload to Service), inferred from Service names found in
+  (workload to workload, from a NetworkPolicy ingress rule whose peer is a `podSelector` in the
+  policy's own namespace; `namespaceSelector` and `ipBlock` peers, rules with an empty `from`, and
+  egress rules give no edge), and `calls` (workload to Service), inferred from Service names found in
   container env values and args. An env value that is only a Service name counts as a call only
   when the variable's name contains `HOST`, `ADDR`, `URL`, `URI`, `ENDPOINT`, `SERVER`, `BROKER`
   or `BOOTSTRAP` (`DB_HOST=postgres` is a call, `POSTGRES_DB=kates` is not). A Service without a selector (an ExternalName Service, or one with manual
@@ -230,8 +235,9 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
 `compare A B` reads each side as a snapshot JSON file when a file with that path exists,
 otherwise as the name of a kube context; a missing path with a `/` or a `.json` suffix that names
 no kube context is an error. A snapshot file whose [watermark](#verify) does not match is refused
-(exit `2`); one without a watermark still loads. `-n NS` compares only that namespace, snapshot
-files included.
+(exit `2`); one without a watermark still loads. A snapshot from a newer topo loads with a
+warning, its unknown fields ignored (topo v0.3 and earlier cannot read snapshots from later
+versions). `-n NS` compares only that namespace, snapshot files included.
 It reports gaps by scope: `cluster`, `app`,
 `component`, `image`, `role`, `exposure`, `edge`, `pattern` and `replicas`. Cluster gaps
 (version, node count, architectures) are shown but do not break iso; every other gap does.
@@ -247,17 +253,38 @@ These flags override the config's `compare` section. Images compare equal across
 
 Exit codes, for CI: `0` iso, `1` not iso, `2` error.
 
+### Check
+
+`check [A]` reads the `--context` cluster, or A as `compare` reads a side (a kube context or a
+snapshot file), and reports three defects the topology already shows:
+
+| Rule | Finding |
+| --- | --- |
+| `dangling-edge` | an Ingress routes to a Service, or an HPA scales a workload, that does not exist |
+| `service-selects-nothing` | a Service has a selector but no workload matches it |
+| `image-latest` | an image has no tag, or the tag `latest`, and no digest |
+
+Output is `table`, `json` (a list, `[]` when clean) or `yaml`. Exit codes: `0` clean, `1` any
+finding, `2` error. A kind skipped for lack of permission makes Services look unselected, and a
+Service selecting a per-pod operator label (`strimzi.io/pod-name`) has no `selects` edge, so it is
+reported too. Snapshots from topo v0.3 and earlier carry no dangling flag, so `dangling-edge`
+finds nothing in them.
+
 ### Verify
 
-When stdout is not a terminal (a file or a pipe), every command hides a watermark in its output:
+When stdout is not a terminal (a file or a pipe), `cluster`, `apps`, `app`, `snapshot` and
+`compare` hide a watermark in their output (`verify`'s own output carries none):
 128 spaces and tabs at the end of the last line, encoding an HMAC-SHA256 of everything before it.
 JSON, YAML and Mermaid readers skip that whitespace, and nothing shows when the file is printed.
 `verify FILE...` prints, for each file, whether it is unchanged since topo wrote it, was modified,
-or carries no watermark. It exits `0` when every file is unchanged, `1` otherwise, `2` on error.
+or carries no watermark. It exits `0` when every file is unchanged and `1` otherwise. If a file
+cannot be read, verify stops there and exits `2`: files after it are not checked.
 
 By default the HMAC key is public, so the watermark catches edits and other tools rewriting the
 file, not someone who reads this source and recomputes it. To stop that too, set the same secret
-in `KUBECTL_TOPO_KEY` when writing and when verifying. An editor that strips trailing whitespace,
+in `KUBECTL_TOPO_KEY` when writing, when verifying, and when running `compare` on snapshot files: a
+file checked with a different key (or none) reads as modified, so `verify` reports it modified and
+`compare` refuses it (exit `2`). An editor that strips trailing whitespace,
 or a CRLF conversion, removes the watermark: such a file reports `no kubectl-topo watermark`.
 
 ## Configuration
@@ -271,7 +298,7 @@ only the roles it names.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `groupBy` | see below | ordered label/annotation keys naming a workload's app; the first one present wins |
-| `excludeNamespaces` | `kube-system`, `kube-public`, `kube-node-lease` | namespaces whose resources are left out of apps |
+| `excludeNamespaces` | `kube-system`, `kube-public`, `kube-node-lease` | namespaces whose resources are left out of apps; not applied with `-n NS`, which always shows that namespace |
 | `rolePatterns` | see below | role to image regexes; only `database`, `cache`, `queue` and `frontend` are read |
 | `inferCalls` | `true` | infer `calls` edges from Service names in container env and args |
 | `output` | `table` | default output format |
@@ -349,7 +376,7 @@ A kind you may not list is skipped with a warning on stderr, and the rest is sti
 
 ```sh
 make test                         # unit tests: go vet and go test, no cluster needed
-make integration                  # the binary against a kind cluster it creates and deletes; needs Docker, kind and kubectl
+make integration                  # the binary against a kind cluster it creates and deletes; needs Docker, kind and kubectl on PATH, and skips (still printing ok, exit 0) when one is missing
 ```
 
 `make integration` never reads your kubeconfig. Set `TOPO_IT_KEEP=1` to keep its `topo-it` cluster for debugging.

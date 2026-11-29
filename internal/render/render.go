@@ -15,6 +15,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/bmscomp/topo/internal/check"
 	"github.com/bmscomp/topo/internal/compare"
 	"github.com/bmscomp/topo/internal/model"
 )
@@ -22,7 +23,7 @@ import (
 var formats = []string{"table", "tree", "json", "yaml", "mermaid", "dot"}
 
 // Render writes v in format. v is a model.Snapshot (cluster view), a []model.App
-// (apps list), a model.App (one app) or a compare.Report.
+// (apps list), a model.App (one app), a compare.Report or []check.Finding (table only, besides json and yaml).
 func Render(w io.Writer, v any, format string) error {
 	switch format {
 	case "json":
@@ -53,6 +54,18 @@ func Render(w io.Writer, v any, format string) error {
 		app(tw, v, format)
 	case compare.Report:
 		report(tw, v, format)
+	case []check.Finding:
+		if format != "table" {
+			return fmt.Errorf("check writes table, json or yaml, not %s", format)
+		}
+		if len(v) == 0 {
+			fmt.Fprintln(tw, "No findings.")
+		} else {
+			fmt.Fprintln(tw, "RULE\tAPP\tOBJECT\tDETAIL")
+		}
+		for _, f := range v {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", f.Rule, f.App, f.Object, f.Detail)
+		}
 	default:
 		return fmt.Errorf("cannot render %T", v)
 	}
@@ -497,10 +510,14 @@ func label(c model.Component, sep string) string {
 }
 
 func edgeType(e model.Edge) string {
+	s := string(e.Type)
 	if e.Inferred {
-		return string(e.Type) + " (inferred)"
+		s += " (inferred)"
 	}
-	return string(e.Type)
+	if e.Dangling {
+		s += " (target missing)"
+	}
+	return s
 }
 
 // short drops the app's namespace from a "Kind/namespace/name" key; other namespaces stay.
