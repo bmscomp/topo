@@ -99,10 +99,10 @@ Ordered by value per line of code. Each phase is shippable on its own.
 
 ### Phase 1: a more faithful graph from built-in kinds (no new RBAC)
 
-- **NetworkPolicy, full read.** `namespaceSelector` (matched against collected namespace
-  labels), combined `namespaceSelector`+`podSelector`, empty `from` (all pods), and egress rules
-  as `allows` edges in the other direction. `ipBlock` peers become an `external` pseudo-component
-  per CIDR, not an edge to nothing.
+- **NetworkPolicy, full read. Done 2026-11-29:** `namespaceSelector` (matched against collected
+  namespace labels), combined `namespaceSelector`+`podSelector`, and egress rules. Cut in the
+  doing: `ipBlock` pseudo-components (CIDRs differ per cluster, so every one would be a compare
+  gap) and edges for rules with no peers (allow-all, an edge from every workload says nothing).
 - **Default container annotation** for roles.
 - **Port resolution**: Service port → targetPort → container port, so a `calls` edge to `api:8080`
   can be checked against what `api` exposes. Ports are already in the snapshot; compare them

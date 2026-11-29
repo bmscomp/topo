@@ -192,8 +192,14 @@ Rollouts). ConfigMaps, Secrets and PVCs are not listed, so a `mounts` edge to a 
 marked. `mounts` covers env references as well as volume mounts.
 
 **`allows` edges** say a NetworkPolicy lets one workload's pods reach another's. They say nothing
-about whether that traffic happens. Only ingress rules are read, and only `from` peers with a
-`podSelector` and no `namespaceSelector`, inside the policy's namespace.
+about whether that traffic happens, nor whether the other side's policies also let it through.
+An ingress rule gives an edge from each workload its `from` peers pick to each workload the
+policy selects; an egress rule gives one from each selected workload to each workload its `to`
+peers pick. A `podSelector` alone picks pods in the policy's namespace. A `namespaceSelector`
+picks the namespaces whose labels match (`kubernetes.io/metadata.name` names one), and with a
+`podSelector` too only those pods there. An `ipBlock` peer picks no workload, and a rule with no
+peers (allow everyone) gives no edge. An egress rule to cluster DNS therefore draws an edge to
+the DNS workload in `kube-system`, though that namespace's apps are excluded.
 
 **`calls` edges** are guesses, and every format marks them: `calls (inferred)` in tables and
 trees, `"inferred": true` in JSON and YAML, a dotted arrow in Mermaid, a dashed one in dot. topo looks for Service
@@ -339,7 +345,8 @@ These are known and deliberate. Most are marked with a `shortcut:` comment in th
   selecting a per-pod label (`strimzi.io/pod-name`) gets no `selects` edge.
 - **The first container is the main one.** Roles come from the first container's image; the
   `kubectl.kubernetes.io/default-container` annotation is not read.
-- **NetworkPolicies are read narrowly.** Only same-namespace `podSelector` peers of ingress rules
-  give `allows` edges. `namespaceSelector` and `ipBlock` peers, and egress rules, give none.
+- **NetworkPolicy peers outside the workloads are not drawn.** `ipBlock` peers and rules with no
+  peers give no `allows` edge. With `-n NS` only that namespace is read, so a `namespaceSelector`
+  peer elsewhere gives none either. `policyTypes` is not read: rules apply as written.
 - **The host-variable check is a substring match.** `SECURITY_LEVEL` contains `URI`, so a bare
   Service name in it counts as a call.

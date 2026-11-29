@@ -215,9 +215,9 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
   workloads they select, route to, scale or are mounted by.
 - **Interactions** (edges): `routes` (Ingress to Service), `selects` (Service to workload),
   `mounts` (workload to ConfigMap, Secret or PVC), `scales` (HPA to workload), `allows`
-  (workload to workload, from a NetworkPolicy ingress rule whose peer is a `podSelector` in the
-  policy's own namespace; `namespaceSelector` and `ipBlock` peers, rules with an empty `from`, and
-  egress rules give no edge), and `calls` (workload to Service), inferred from Service names found in
+  (workload to workload, from a NetworkPolicy ingress `from` or egress `to` peer: a `podSelector`
+  in the policy's namespace, a `namespaceSelector`, or both; `ipBlock` peers and rules with no
+  peers give no edge), and `calls` (workload to Service), inferred from Service names found in
   container env values and args. An env value that is only a Service name counts as a call only
   when the variable's name contains `HOST`, `ADDR`, `URL`, `URI`, `ENDPOINT`, `SERVER`, `BROKER`
   or `BOOTSTRAP` (`DB_HOST=postgres` is a call, `POSTGRES_DB=kates` is not). A Service without a selector (an ExternalName Service, or one with manual

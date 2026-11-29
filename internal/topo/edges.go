@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 
@@ -124,23 +125,51 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 		}
 		return keys
 	}
-	for _, np := range r.NetworkPolicies {
-		dsts := podsIn(np.Namespace, &np.Spec.PodSelector)
-		for _, rule := range np.Spec.Ingress {
-			for _, peer := range rule.From {
-				// shortcut: only same-namespace podSelector peers; namespaceSelector and ipBlock peers are skipped, match namespace labels if cross-namespace policies matter.
-				if peer.PodSelector == nil || peer.NamespaceSelector != nil {
-					continue
-				}
-				for _, src := range podsIn(np.Namespace, peer.PodSelector) {
-					if in(src) {
-						for _, dst := range dsts {
-							if src != dst { // pods reaching their own peers is not an interaction
-								add(src, dst, model.EdgeAllows)
-							}
-						}
+	// peers is what a policy peer picks: podSelector pods in the policy's own namespace, or (with
+	// a namespaceSelector) in every namespace it matches, all their pods when podSelector is unset.
+	// An ipBlock peer picks no workload: its CIDRs differ per cluster and would only be compare noise.
+	peers := func(ns string, p networkingv1.NetworkPolicyPeer) []string {
+		if p.NamespaceSelector == nil {
+			if p.PodSelector == nil {
+				return nil
+			}
+			return podsIn(ns, p.PodSelector)
+		}
+		sel, err := metav1.LabelSelectorAsSelector(p.NamespaceSelector)
+		if err != nil {
+			return nil
+		}
+		pods := cmp.Or(p.PodSelector, &metav1.LabelSelector{})
+		var keys []string
+		for _, n := range r.Namespaces { // shortcut: with -n only that namespace is collected, so peers elsewhere are not seen
+			if sel.Matches(labels.Set(n.Labels)) {
+				keys = append(keys, podsIn(n.Name, pods)...)
+			}
+		}
+		return keys
+	}
+	allow := func(srcs, dsts []string) {
+		for _, src := range srcs {
+			if in(src) {
+				for _, dst := range dsts {
+					if src != dst { // pods reaching their own peers is not an interaction
+						add(src, dst, model.EdgeAllows)
 					}
 				}
+			}
+		}
+	}
+	// a rule with no peers allows everyone: edges from every workload would say nothing, so none
+	for _, np := range r.NetworkPolicies {
+		selected := podsIn(np.Namespace, &np.Spec.PodSelector)
+		for _, rule := range np.Spec.Ingress {
+			for _, p := range rule.From {
+				allow(peers(np.Namespace, p), selected)
+			}
+		}
+		for _, rule := range np.Spec.Egress {
+			for _, p := range rule.To {
+				allow(selected, peers(np.Namespace, p))
 			}
 		}
 	}

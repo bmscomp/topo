@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -193,6 +194,58 @@ func TestEdgesNetworkPolicyAllows(t *testing.T) {
 	}
 	if want := []string{"Deployment/shop/frontend→Deployment/shop/api allows"}; !slices.Equal(allows, want) {
 		t.Errorf("allows edges = %v, want %v", allows, want)
+	}
+}
+
+func TestEdgesNetworkPolicyPeers(t *testing.T) {
+	r := testutil.LoadResources(t, "../../testdata/shop.yaml")
+	nsLabels := func(name string, extra ...string) corev1.Namespace {
+		l := map[string]string{"kubernetes.io/metadata.name": name}
+		for i := 0; i < len(extra); i += 2 {
+			l[extra[i]] = extra[i+1]
+		}
+		return corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: l}}
+	}
+	r.Namespaces = []corev1.Namespace{nsLabels("shop"), nsLabels("mon", "team", "obs")}
+	prom := map[string]string{"app": "prometheus"}
+	r.Deployments = append(r.Deployments, appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{Name: "prometheus", Namespace: "mon", Labels: prom},
+		Spec:       appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: prom}}},
+	})
+	sel := func(kv ...string) *metav1.LabelSelector {
+		return &metav1.LabelSelector{MatchLabels: map[string]string{kv[0]: kv[1]}}
+	}
+	name := func(n string) *metav1.LabelSelector { return sel("app.kubernetes.io/name", n) }
+	r.NetworkPolicies = []networkingv1.NetworkPolicy{{
+		ObjectMeta: metav1.ObjectMeta{Name: "api", Namespace: "shop"},
+		Spec: networkingv1.NetworkPolicySpec{PodSelector: *name("api"), Ingress: []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{
+			{NamespaceSelector: sel("team", "obs")},                                                        // every pod of mon
+			{NamespaceSelector: sel("kubernetes.io/metadata.name", "shop"), PodSelector: name("frontend")}, // both: frontend in shop
+			{NamespaceSelector: sel("team", "nope")},                                                       // no namespace
+		}}}},
+	}, {
+		ObjectMeta: metav1.ObjectMeta{Name: "worker", Namespace: "shop"},
+		Spec: networkingv1.NetworkPolicySpec{PodSelector: *name("worker"), Egress: []networkingv1.NetworkPolicyEgressRule{{To: []networkingv1.NetworkPolicyPeer{
+			{NamespaceSelector: sel("team", "obs"), PodSelector: sel("app", "prometheus")},
+			{IPBlock: &networkingv1.IPBlock{CIDR: "10.0.0.0/8"}}, // not a workload: no edge
+		}}}},
+	}}
+	var allows []string
+	for _, a := range Build(r, config.Default()).Apps {
+		for _, s := range edgeStrings(a.Edges) {
+			if strings.HasSuffix(s, " allows") {
+				allows = append(allows, s)
+			}
+		}
+	}
+	slices.Sort(allows)
+	want := []string{
+		"Deployment/mon/prometheus→Deployment/shop/api allows",
+		"Deployment/shop/frontend→Deployment/shop/api allows",
+		"Deployment/shop/worker→Deployment/mon/prometheus allows",
+	}
+	if !slices.Equal(allows, want) {
+		t.Errorf("allows edges = %q\nwant %q", allows, want)
 	}
 }
 
