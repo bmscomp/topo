@@ -26,7 +26,7 @@ func main() {
 // 1 when compare finds the clusters not iso, check finds a defect or verify finds a file changed, 2 on error.
 // newClient is as in cli.NewRoot.
 func run(args []string, streams genericiooptions.IOStreams, newClient func(context string) (kubernetes.Interface, error)) int {
-	cmd := cli.NewRoot(streams, newClient)
+	cmd := cli.NewRoot(streams, newClient, nil)
 	cmd.Version = version
 	cmd.SetArgs(args)
 	err := cmd.Execute()

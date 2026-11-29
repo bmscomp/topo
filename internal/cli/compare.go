@@ -35,6 +35,10 @@ func (o *root) compareCmd() *cobra.Command {
 					return fmt.Errorf("%s: %w", arg, err)
 				}
 			}
+			if a, b := sides[0].SchemaVersion, sides[1].SchemaVersion; a != b {
+				fmt.Fprintf(o.streams.ErrOut, "Warning: %s and %s were written by different kubectl-topo versions (snapshot schema %d and %d): some gaps may come from topo changes, not the clusters\n",
+					args[0], args[1], a, b)
+			}
 			opts := cfg.Compare
 			for name, p := range map[string]*bool{"ignore-tags": &opts.IgnoreTags, "ignore-replicas": &opts.IgnoreReplicas, "match-by-name": &opts.MatchByName} {
 				if cmd.Flags().Changed(name) {

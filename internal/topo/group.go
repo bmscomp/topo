@@ -42,6 +42,9 @@ func workloads(r collect.Resources) []workload {
 	for _, j := range r.Jobs {
 		ws = append(ws, workload{"Job", j.ObjectMeta, j.Spec.Template, 0, nil})
 	}
+	for _, ro := range r.Rollouts { // its pods sit behind ReplicaSets, which are not listed
+		ws = append(ws, workload{"Rollout", ro.ObjectMeta, ro.Spec.Template, replicas(ro.Spec.Replicas), nil})
+	}
 	// one workload per operator resource owning pods, read from its alphabetically first pod, with
 	// only the labels all its pods share so a failover (cnpg.io/instanceRole) does not change the graph
 	// shortcut: that pod's spec stands for all, so its admission-injected volumes (kube-root-ca.crt)
@@ -89,8 +92,15 @@ func (w workload) key() string { return w.kind + "/" + w.Namespace + "/" + w.Nam
 
 func (w workload) component() model.Component {
 	c := model.Component{Kind: w.kind, Name: w.Name, Namespace: w.Namespace, Replicas: w.replicas}
-	// main containers first: ClassifyRoles reads the role from Images[0]
-	for _, ct := range slices.Concat(w.template.Spec.Containers, w.template.Spec.InitContainers) {
+	// main containers first, the one kubectl.kubernetes.io/default-container names before them:
+	// ClassifyRoles reads the role from Images[0]
+	cts := slices.Concat(w.template.Spec.Containers, w.template.Spec.InitContainers)
+	if name := w.template.Annotations["kubectl.kubernetes.io/default-container"]; name != "" {
+		if i := slices.IndexFunc(cts, func(ct corev1.Container) bool { return ct.Name == name }); i > 0 {
+			cts = slices.Concat(cts[i:i+1], cts[:i], cts[i+1:])
+		}
+	}
+	for _, ct := range cts {
 		if img := model.NormalizeImage(ct.Image).String(); !slices.Contains(c.Images, img) {
 			c.Images = append(c.Images, img)
 		}
@@ -198,6 +208,20 @@ func ingressServices(ing networkingv1.Ingress) []string {
 	return names
 }
 
+// routeServices returns the "ns/name" of the Services a Gateway API route sends traffic to;
+// backends of another kind (a ServiceImport) are not Services.
+func routeServices(rt collect.Route) []string {
+	var keys []string
+	for _, rule := range rt.Spec.Rules {
+		for _, b := range rule.BackendRefs {
+			if b.Group == "" && cmp.Or(b.Kind, "Service") == "Service" {
+				keys = append(keys, cmp.Or(b.Namespace, rt.Namespace)+"/"+b.Name)
+			}
+		}
+	}
+	return keys
+}
+
 // appName is the value of the first GroupBy key found (labels before annotations
 // for the same key), else "ns:<namespace>" so unlabeled resources are never dropped.
 func appName(m metav1.ObjectMeta, keys []string) string {
@@ -254,6 +278,12 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 			routed[ing.Namespace+"/"+svc] = true
 		}
 	}
+	gatewayed := map[string]bool{} // "ns/svc" a Gateway API route sends traffic to
+	for _, rt := range r.Routes {
+		for _, k := range routeServices(rt) {
+			gatewayed[k] = true
+		}
+	}
 	for _, s := range r.Services {
 		if excluded(s.Namespace) {
 			continue
@@ -273,6 +303,8 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 			c.Exposure = string(t) // ClassifyRoles carries it to the selected workloads
 		} else if routed[s.Namespace+"/"+s.Name] {
 			c.Exposure = "ingress"
+		} else if gatewayed[s.Namespace+"/"+s.Name] {
+			c.Exposure = "gateway"
 		}
 		if len(podSelector(s)) == 0 {
 			c.Role = model.RoleExternal // ExternalName or no selector (manual Endpoints)
@@ -296,6 +328,21 @@ func GroupApps(r collect.Resources, cfg config.Config) map[string]*model.App {
 			name = appName(ing.ObjectMeta, cfg.GroupBy)
 		}
 		add(name, model.Component{Kind: "Ingress", Name: ing.Name, Namespace: ing.Namespace})
+	}
+	for _, rt := range r.Routes {
+		if excluded(rt.Namespace) {
+			continue
+		}
+		name := ""
+		for _, k := range routeServices(rt) {
+			if name = owner["Service/"+k]; name != "" {
+				break
+			}
+		}
+		if name == "" {
+			name = appName(rt.ObjectMeta, cfg.GroupBy)
+		}
+		add(name, model.Component{Kind: rt.Kind, Name: rt.Name, Namespace: rt.Namespace})
 	}
 	for _, h := range r.HPAs {
 		if excluded(h.Namespace) {

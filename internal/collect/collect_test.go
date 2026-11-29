@@ -13,8 +13,10 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
@@ -25,7 +27,7 @@ func meta(name string) metav1.ObjectMeta {
 
 func TestCollectLists(t *testing.T) {
 	cs := fake.NewClientset(&appsv1.Deployment{ObjectMeta: meta("api")}, &corev1.Service{ObjectMeta: meta("api")})
-	r, warnings, err := Collect(context.Background(), cs, "")
+	r, warnings, err := Collect(context.Background(), cs, nil, "")
 	if err != nil || len(warnings) != 0 {
 		t.Fatalf("err=%v warnings=%v", err, warnings)
 	}
@@ -39,7 +41,7 @@ func TestCollectLists(t *testing.T) {
 		t.Error("Version is empty")
 	}
 
-	r, _, err = Collect(context.Background(), cs, "other")
+	r, _, err = Collect(context.Background(), cs, nil, "other")
 	if err != nil || len(r.Deployments) != 0 || len(r.Services) != 0 {
 		t.Errorf("namespace other: err=%v deployments=%d services=%d", err, len(r.Deployments), len(r.Services))
 	}
@@ -47,14 +49,14 @@ func TestCollectLists(t *testing.T) {
 
 func TestCollectNamespaceScopesNamespaceList(t *testing.T) {
 	cs := fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "shop"}}, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "misc"}})
-	r, warnings, err := Collect(context.Background(), cs, "shop")
+	r, warnings, err := Collect(context.Background(), cs, nil, "shop")
 	if err != nil || len(warnings) != 0 {
 		t.Fatalf("err=%v warnings=%v", err, warnings)
 	}
 	if len(r.Namespaces) != 1 || r.Namespaces[0].Name != "shop" {
 		t.Errorf("Namespaces = %v, want only shop", r.Namespaces)
 	}
-	_, warnings, err = Collect(context.Background(), cs, "nope")
+	_, warnings, err = Collect(context.Background(), cs, nil, "nope")
 	if err != nil || len(warnings) != 1 || warnings[0] != `namespace "nope" not found` {
 		t.Errorf("err=%v warnings=%v, want namespace \"nope\" not found", err, warnings)
 	}
@@ -65,7 +67,7 @@ func TestCollectForbiddenIsWarning(t *testing.T) {
 	cs.PrependReactor("list", "ingresses", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewForbidden(schema.GroupResource{Group: "networking.k8s.io", Resource: "ingresses"}, "", errors.New("rbac"))
 	})
-	r, warnings, err := Collect(context.Background(), cs, "")
+	r, warnings, err := Collect(context.Background(), cs, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +92,7 @@ func TestCollectWarningsInKindOrder(t *testing.T) {
 		for _, r := range []string{"networkpolicies", "nodes", "ingresses"} {
 			forbid(cs, r)
 		}
-		_, warnings, err := Collect(context.Background(), cs, "nope")
+		_, warnings, err := Collect(context.Background(), cs, nil, "nope")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +111,7 @@ func TestCollectHardErrorFails(t *testing.T) {
 	cs.PrependReactor("list", "services", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("connection refused")
 	})
-	r, warnings, err := Collect(context.Background(), cs, "")
+	r, warnings, err := Collect(context.Background(), cs, nil, "")
 	if err == nil || err.Error() != "list services: connection refused" {
 		t.Errorf("err = %v, want list services: connection refused", err)
 	}
@@ -122,7 +124,7 @@ func TestCollectSkipsCronJobOwnedJobs(t *testing.T) {
 	owned := &batchv1.Job{ObjectMeta: meta("report-1")}
 	owned.OwnerReferences = []metav1.OwnerReference{{APIVersion: "batch/v1", Kind: "CronJob", Name: "report"}}
 	cs := fake.NewClientset(owned, &batchv1.Job{ObjectMeta: meta("migrate")})
-	r, _, err := Collect(context.Background(), cs, "")
+	r, _, err := Collect(context.Background(), cs, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +145,7 @@ func TestCollectPaginates(t *testing.T) {
 		}
 		return true, &appsv1.DeploymentList{Items: []appsv1.Deployment{{ObjectMeta: meta("b")}}}, nil
 	})
-	r, _, err := Collect(context.Background(), cs, "")
+	r, _, err := Collect(context.Background(), cs, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +156,7 @@ func TestCollectPaginates(t *testing.T) {
 
 func TestCollectDoesNotListConfigMapsOrPVCs(t *testing.T) {
 	cs := fake.NewClientset(&corev1.ConfigMap{ObjectMeta: meta("api-config"), Data: map[string]string{"k": "v"}})
-	if _, _, err := Collect(context.Background(), cs, ""); err != nil {
+	if _, _, err := Collect(context.Background(), cs, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range cs.Actions() {
@@ -204,7 +206,7 @@ func TestOperatorOwned(t *testing.T) {
 func TestCollectKeepsOnlyOperatorPods(t *testing.T) {
 	cs := fake.NewClientset(ownedPod("broker-0", "StrimziPodSet"), ownedPod("broker-1", "StrimziPodSet"),
 		ownedPod("api-x", "ReplicaSet"), ownedPod("debug", ""), ownedPod("etcd", "Node"))
-	r, _, err := Collect(context.Background(), cs, "")
+	r, _, err := Collect(context.Background(), cs, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,5 +217,45 @@ func TestCollectKeepsOnlyOperatorPods(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"broker-0", "broker-1"}; !slices.Equal(got, want) {
 		t.Errorf("Pods = %v, want %v", got, want)
+	}
+}
+
+func TestCollectCustomResources(t *testing.T) {
+	obj := func(apiVersion, kind, name string, spec map[string]any) *unstructured.Unstructured {
+		return &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": apiVersion, "kind": kind, "metadata": map[string]any{"name": name, "namespace": "shop"}, "spec": spec,
+		}}
+	}
+	rules := map[string]any{"rules": []any{map[string]any{"backendRefs": []any{map[string]any{"name": "frontend", "port": int64(80)}}}}}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), ListKinds,
+		obj("gateway.networking.k8s.io/v1", "HTTPRoute", "web", rules),
+		obj("gateway.networking.k8s.io/v1", "GRPCRoute", "rpc", rules),
+		obj("argoproj.io/v1alpha1", "Rollout", "api", map[string]any{"replicas": int64(2)}))
+	r, warnings, err := Collect(context.Background(), fake.NewClientset(), dyn, "")
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("err=%v warnings=%v", err, warnings)
+	}
+	var kinds []string
+	for _, rt := range r.Routes {
+		kinds = append(kinds, rt.Kind+"/"+rt.Name+"→"+rt.Spec.Rules[0].BackendRefs[0].Name)
+	}
+	slices.Sort(kinds)
+	if want := []string{"GRPCRoute/rpc→frontend", "HTTPRoute/web→frontend"}; !slices.Equal(kinds, want) {
+		t.Errorf("routes = %v, want %v", kinds, want)
+	}
+	if len(r.Rollouts) != 1 || r.Rollouts[0].Name != "api" || *r.Rollouts[0].Spec.Replicas != 2 {
+		t.Errorf("rollouts = %+v", r.Rollouts)
+	}
+
+	// a CRD that is not installed answers 404 and is skipped quietly; a forbidden one warns
+	dyn = dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), ListKinds)
+	dyn.PrependReactor("list", "httproutes", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewNotFound(schema.GroupResource{Group: "gateway.networking.k8s.io", Resource: "httproutes"}, "")
+	})
+	dyn.PrependReactor("list", "rollouts", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Group: "argoproj.io", Resource: "rollouts"}, "", errors.New("rbac"))
+	})
+	if _, warnings, err = Collect(context.Background(), fake.NewClientset(), dyn, ""); err != nil || len(warnings) != 1 || !strings.HasPrefix(warnings[0], "skipping rollouts:") {
+		t.Errorf("err=%v warnings=%q, want only a rollouts warning", err, warnings)
 	}
 }

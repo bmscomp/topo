@@ -112,6 +112,12 @@ Ordered by value per line of code. Each phase is shippable on its own.
 
 ### Phase 2: custom resources, discovery-gated
 
+**Status 2026-11-29: done**, scoped in review to HTTPRoute and GRPCRoute (no `Gateway` objects,
+no TLS/TCP routes) and Rollouts from `spec.template` (`workloadRef` is a documented shortcut),
+read with client-go's dynamic client, a 404 meaning the CRD is not installed. The
+default-container annotation shipped with it. Open decision 3 was settled with a warning, not a
+schema bump: `compare` warns when its two sides have different `schemaVersion`s.
+
 Use the dynamic client (already in client-go) and discovery: a kind whose CRD is absent is
 skipped silently, a 403 is a warning as today. Plain Go per kind, no rule engine.
 

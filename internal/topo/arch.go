@@ -12,7 +12,7 @@ import (
 // so an operator's (StrimziPodSet) counts too.
 func isWorkload(kind string) bool {
 	switch kind {
-	case "Service", "Ingress", "ConfigMap", "Secret", "PersistentVolumeClaim", "HorizontalPodAutoscaler":
+	case "Service", "Ingress", "HTTPRoute", "GRPCRoute", "ConfigMap", "Secret", "PersistentVolumeClaim", "HorizontalPodAutoscaler":
 		return false
 	}
 	return true
@@ -28,7 +28,6 @@ func ClassifyRoles(app *model.App, cfg config.Config) {
 			res[role] = append(res[role], regexp.MustCompile(p)) // config.Load rejects invalid patterns
 		}
 	}
-	// shortcut: assumes the first container is the main one, upgrade when kubectl.kubernetes.io/default-container matters
 	matches := func(c model.Component, role model.Role) bool {
 		if len(c.Images) == 0 {
 			return false

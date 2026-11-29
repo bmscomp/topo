@@ -205,15 +205,16 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
 
 ### How apps are built
 
-- **Grouping.** Every workload (Deployment, StatefulSet, DaemonSet, CronJob, Job, or an operator's
+- **Grouping.** Every workload (Deployment, StatefulSet, DaemonSet, CronJob, Job, Argo Rollout, or an operator's
   custom resource such as a StrimziPodSet that owns pods directly, read from its unfinished pods) belongs to the app
   named by the first `groupBy` label or annotation it carries. A workload with none of them is
   grouped as app `ns:<namespace>`, so unlabeled workloads are never dropped. Bare pods (no
-  controller) and pods behind a ReplicaSet that a custom resource owns (such as an Argo Rollout)
+  controller) and pods behind a ReplicaSet that another custom resource owns
   are not shown; see [what topo reads](docs/overview.md#what-it-reads).
-  Services, Ingresses, HPAs, ConfigMaps, Secrets (names only) and PVCs join the app of the
-  workloads they select, route to, scale or are mounted by.
-- **Interactions** (edges): `routes` (Ingress to Service), `selects` (Service to workload),
+  Services, Ingresses, Gateway API HTTPRoutes and GRPCRoutes, HPAs, ConfigMaps, Secrets (names
+  only) and PVCs join the app of the workloads they select, route to, scale or are mounted by.
+  Rollouts and routes are read only where their CRDs are installed.
+- **Interactions** (edges): `routes` (Ingress, HTTPRoute or GRPCRoute to Service), `selects` (Service to workload),
   `mounts` (workload to ConfigMap, Secret or PVC), `scales` (HPA to workload), `allows`
   (workload to workload, from a NetworkPolicy ingress `from` or egress `to` peer: a `podSelector`
   in the policy's namespace, a `namespaceSelector`, or both; `ipBlock` peers and rules with no
@@ -223,6 +224,7 @@ kubectl topo compare prod.json staging        # a saved snapshot against a live 
   or `BOOTSTRAP` (`DB_HOST=postgres` is a call, `POSTGRES_DB=kates` is not). A Service without a selector (an ExternalName Service, or one with manual
   Endpoints) becomes an `external` component.
 - **Roles:** `database`, `cache`, `queue` and `frontend` come from the main container image's registry and repository
+  (the container `kubectl.kubernetes.io/default-container` names, else the first one)
   (`docker.io/library/postgres`, not its tag) matching `rolePatterns` (`frontend` only for exposed workloads); otherwise a workload is an
   `entrypoint` (exposed by an Ingress, LoadBalancer or NodePort), `job`, `worker` (no Service
   selects it) or `backend`. ConfigMaps and Secrets are `config`, PVCs `storage`.
@@ -363,6 +365,13 @@ rules:
     verbs: [get, list]
   - apiGroups: [autoscaling]
     resources: [horizontalpodautoscalers]
+    verbs: [get, list]
+  # optional: only read where the CRDs are installed; without these, a warning and the rest still shows
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [httproutes, grpcroutes]
+    verbs: [get, list]
+  - apiGroups: [argoproj.io]
+    resources: [rollouts]
     verbs: [get, list]
 ```
 

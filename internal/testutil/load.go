@@ -14,14 +14,21 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/yaml"
 
 	"github.com/bmscomp/topo/internal/collect"
 )
 
-// LoadObjects decodes the multi-document manifest at path.
+// LoadObjects decodes the multi-document manifest at path; kinds client-go does not know
+// (custom resources) decode as *unstructured.Unstructured.
 func LoadObjects(t *testing.T, path string) []runtime.Object {
 	t.Helper()
 	f, err := os.Open(path)
@@ -43,6 +50,12 @@ func LoadObjects(t *testing.T, path string) []runtime.Object {
 			continue
 		}
 		obj, _, err := scheme.Codecs.UniversalDeserializer().Decode(doc, nil, nil)
+		if runtime.IsNotRegisteredError(err) {
+			u := &unstructured.Unstructured{}
+			if err = yaml.Unmarshal(doc, &u.Object); err == nil {
+				obj = u
+			}
+		}
 		if err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
@@ -84,9 +97,39 @@ func LoadResources(t *testing.T, path string) collect.Resources {
 			r.HPAs = append(r.HPAs, *o)
 		case *networkingv1.NetworkPolicy:
 			r.NetworkPolicies = append(r.NetworkPolicies, *o)
+		case *unstructured.Unstructured:
+			var err error
+			switch o.GetKind() {
+			case "HTTPRoute", "GRPCRoute":
+				var rt collect.Route
+				err = runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &rt)
+				r.Routes = append(r.Routes, rt)
+			case "Rollout":
+				var ro collect.Rollout
+				err = runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &ro)
+				r.Rollouts = append(r.Rollouts, ro)
+			default:
+				t.Fatalf("%s: unsupported custom resource %s", path, o.GetKind())
+			}
+			if err != nil {
+				t.Fatalf("%s: %s/%s: %v", path, o.GetKind(), o.GetName(), err)
+			}
 		default:
 			t.Fatalf("%s: unsupported object %T", path, obj)
 		}
 	}
 	return r
+}
+
+// Fakes serves objs from fake clients: custom resources from the dynamic one, the rest from the typed one.
+func Fakes(objs []runtime.Object) (kubernetes.Interface, dynamic.Interface) {
+	var typed, custom []runtime.Object
+	for _, o := range objs {
+		if _, ok := o.(*unstructured.Unstructured); ok {
+			custom = append(custom, o)
+		} else {
+			typed = append(typed, o)
+		}
+	}
+	return fake.NewClientset(typed...), dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), collect.ListKinds, custom...)
 }

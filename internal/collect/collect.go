@@ -14,6 +14,10 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -33,11 +37,68 @@ type Resources struct {
 	Ingresses       []networkingv1.Ingress
 	HPAs            []autoscalingv2.HorizontalPodAutoscaler
 	NetworkPolicies []networkingv1.NetworkPolicy
+	Routes          []Route   // Gateway API HTTPRoutes and GRPCRoutes
+	Rollouts        []Rollout // Argo Rollouts
 }
 
-// Collect lists every kind kubectl-topo reads, in namespace ns ("" means all), all kinds at once.
-// A forbidden kind becomes a warning; any other failure is an error.
-func Collect(ctx context.Context, cs kubernetes.Interface, ns string) (Resources, []string, error) {
+// Route is a Gateway API HTTPRoute or GRPCRoute, reduced to the backends it sends traffic to.
+type Route struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              struct {
+		Rules []struct {
+			BackendRefs []BackendRef `json:"backendRefs"`
+		} `json:"rules"`
+	} `json:"spec"`
+}
+
+// BackendRef is one backend of a route rule; empty Group and Kind mean a Service.
+type BackendRef struct {
+	Group     string `json:"group"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+}
+
+// Rollout is an Argo Rollout, reduced to its replicas and pod template.
+// shortcut: a Rollout using spec.workloadRef has an empty template here (no images, no selects),
+// read the Deployment it references if that matters.
+type Rollout struct {
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              struct {
+		Replicas *int32                 `json:"replicas"`
+		Template corev1.PodTemplateSpec `json:"template"`
+	} `json:"spec"`
+}
+
+// The custom resources Collect reads; a cluster without their CRD answers 404 and they are skipped.
+// shortcut: only Gateway API v1 is read, clusters still on v1beta1 routes (before Gateway API 1.0) show none.
+var (
+	httpRoutes = schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "httproutes"}
+	grpcRoutes = schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "grpcroutes"}
+	rollouts   = schema.GroupVersionResource{Group: "argoproj.io", Version: "v1alpha1", Resource: "rollouts"}
+)
+
+// ListKinds maps those custom resources to their list kinds, as a fake dynamic client needs.
+var ListKinds = map[schema.GroupVersionResource]string{httpRoutes: "HTTPRouteList", grpcRoutes: "GRPCRouteList", rollouts: "RolloutList"}
+
+// fromUnstructured converts the items of l to T.
+// shortcut: an item that does not convert (a field of the wrong type) is skipped silently; the API server validates CRD schemas.
+func fromUnstructured[T any](l *unstructured.UnstructuredList) []T {
+	var out []T
+	for _, u := range l.Items {
+		var t T
+		if runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, &t) == nil {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// Collect lists every kind kubectl-topo reads, in namespace ns ("" means all), all kinds at once;
+// the custom resources only with dyn, which may be nil. A forbidden kind becomes a warning, a kind
+// the API does not serve (its CRD is not installed) is skipped, any other failure is an error.
+func Collect(ctx context.Context, cs kubernetes.Interface, dyn dynamic.Interface, ns string) (Resources, []string, error) {
 	v, err := cs.Discovery().ServerVersion()
 	if err != nil {
 		return Resources{}, nil, fmt.Errorf("server version: %w", err)
@@ -62,9 +123,16 @@ func Collect(ctx context.Context, cs kubernetes.Interface, ns string) (Resources
 		return l.Items
 	})
 	listAll(c, &r.NetworkPolicies, "networkpolicies", cs.NetworkingV1().NetworkPolicies(ns).List, func(l *networkingv1.NetworkPolicyList) []networkingv1.NetworkPolicy { return l.Items })
+	var grpc []Route // its own slice: the httproutes goroutine appends to r.Routes
+	if dyn != nil {
+		listAll(c, &r.Routes, "httproutes", dyn.Resource(httpRoutes).Namespace(ns).List, fromUnstructured[Route])
+		listAll(c, &grpc, "grpcroutes", dyn.Resource(grpcRoutes).Namespace(ns).List, fromUnstructured[Route])
+		listAll(c, &r.Rollouts, "rollouts", dyn.Resource(rollouts).Namespace(ns).List, fromUnstructured[Rollout])
+	}
 	if err := c.g.Wait(); err != nil {
 		return Resources{}, nil, err
 	}
+	r.Routes = append(r.Routes, grpc...)
 	if ns != "" && r.Namespaces != nil { // nil: forbidden, so existence is unknown
 		// the namespace list is cluster-wide; keep it to the namespace the apps come from
 		r.Namespaces = slices.DeleteFunc(r.Namespaces, func(n corev1.Namespace) bool { return n.Name != ns })
@@ -101,6 +169,10 @@ func listAll[L interface{ GetContinue() string }, T any](c *collector, dst *[]T,
 		opts := metav1.ListOptions{Limit: 500}
 		for {
 			l, err := list(c.ctx, opts)
+			if apierrors.IsNotFound(err) { // the API does not serve the kind: a CRD that is not installed
+				*dst = nil
+				return nil
+			}
 			if apierrors.IsForbidden(err) {
 				*dst, *warning = nil, fmt.Sprintf("skipping %s: %v", resource, err)
 				return nil

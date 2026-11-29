@@ -58,6 +58,16 @@ func edges(owner map[string]*model.App, r collect.Resources, cfg config.Config) 
 			}
 		}
 	}
+	for _, rt := range r.Routes {
+		if from := rt.Kind + "/" + rt.Namespace + "/" + rt.Name; in(from) {
+			for _, k := range routeServices(rt) {
+				add(from, "Service/"+k, model.EdgeRoutes)
+				// another namespace's Service may just not be collected (-n), so only the route's own is checked
+				_, ok := svcs[k]
+				out[len(out)-1].Dangling = !ok && strings.HasPrefix(k, rt.Namespace+"/")
+			}
+		}
+	}
 	for _, s := range r.Services {
 		if from := "Service/" + s.Namespace + "/" + s.Name; in(from) {
 			for _, w := range byNS[s.Namespace] {

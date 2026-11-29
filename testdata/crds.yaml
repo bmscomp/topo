@@ -1,0 +1,100 @@
+# store: an Argo Rollout behind Gateway API routes. The Rollout's first container is an envoy
+# sidecar; the default-container annotation names checkout as the main one.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: checkout
+  namespace: store
+  labels:
+    app.kubernetes.io/part-of: store
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+      annotations:
+        kubectl.kubernetes.io/default-container: checkout
+    spec:
+      containers:
+        - name: envoy
+          image: envoyproxy/envoy:v1.31
+        - name: checkout
+          image: ghcr.io/acme/checkout:1.4
+          ports:
+            - containerPort: 8080
+  strategy:
+    canary:
+      steps:
+        - setWeight: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: store
+spec:
+  selector:
+    app: checkout
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: checkout
+  namespace: store
+spec:
+  scaleTargetRef:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
+    name: checkout
+  minReplicas: 2
+  maxReplicas: 6
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: store-web
+  namespace: store
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateways
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /checkout
+      backendRefs:
+        - name: checkout
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /legacy
+      backendRefs:
+        - name: legacy # deleted: a dangling route
+          port: 80
+        - group: multicluster.x-k8s.io
+          kind: ServiceImport # not a Service: no edge
+          name: checkout-eu
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: store-grpc
+  namespace: store
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateways
+  rules:
+    - backendRefs:
+        - name: checkout
+          port: 80

@@ -12,6 +12,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 
@@ -31,7 +32,7 @@ const (
 func run(t *testing.T, newClient func(string) (kubernetes.Interface, error), args ...string) (string, error) {
 	t.Helper()
 	streams, _, out, _ := genericiooptions.NewTestIOStreams()
-	cmd := NewRoot(streams, newClient)
+	cmd := NewRoot(streams, newClient, nil)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // keeps the user's own config out of the tests
 	t.Setenv("KUBECONFIG", os.DevNull)       // and the user's kubeconfig
 	cmd.SetArgs(args)
@@ -312,7 +313,7 @@ func TestCompareSnapshotSchemaVersions(t *testing.T) {
 
 	streams, _, out, errOut := genericiooptions.NewTestIOStreams()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cmd := NewRoot(streams, noClient(t))
+	cmd := NewRoot(streams, noClient(t), nil)
 	cmd.SetArgs([]string{"compare", writeFile(t, "newer.json", newer), snap})
 	if err := cmd.Execute(); err != nil {
 		t.Errorf("newer schema: err = %v, want iso\n%s", err, out)
@@ -332,7 +333,7 @@ func TestCompareSnapshotSchemaVersions(t *testing.T) {
 
 func TestVersionFlag(t *testing.T) {
 	streams, _, out, _ := genericiooptions.NewTestIOStreams()
-	cmd := NewRoot(streams, noClient(t))
+	cmd := NewRoot(streams, noClient(t), nil)
 	cmd.Version = "1.2.3"
 	cmd.SetArgs([]string{"--version"})
 	if err := cmd.Execute(); err != nil {
@@ -346,7 +347,7 @@ func TestVersionFlag(t *testing.T) {
 // -v is kubectl's verbosity habit, so it must not mean --version.
 func TestNoVersionShorthand(t *testing.T) {
 	streams, _, _, _ := genericiooptions.NewTestIOStreams()
-	cmd := NewRoot(streams, noClient(t))
+	cmd := NewRoot(streams, noClient(t), nil)
 	cmd.Version = "1.2.3"
 	cmd.SetArgs([]string{"-v"})
 	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "unknown shorthand flag") {
@@ -371,5 +372,44 @@ func TestCheck(t *testing.T) {
 	out, err = run(t, func(string) (kubernetes.Interface, error) { return fake.NewClientset(objs...), nil }, "check")
 	if !errors.Is(err, ErrFindings) || !strings.Contains(out, "image-latest   shop/shop   Deployment/worker   ghcr.io/acme/worker:latest") {
 		t.Errorf("untagged worker: err = %v, out:\n%s", err, out)
+	}
+}
+
+func TestCompareWarnsOnSchemaMismatch(t *testing.T) {
+	snap := writeSnapshot(t, testutil.LoadResources(t, shopYAML))
+	b, err := os.ReadFile(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := writeFile(t, "old.json", strings.Replace(string(b), `"schemaVersion":1,`, ``, 1))
+	for args, warn := range map[[2]string]bool{{old, snap}: true, {snap, snap}: false} {
+		streams, _, _, errOut := genericiooptions.NewTestIOStreams()
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		cmd := NewRoot(streams, noClient(t), nil)
+		cmd.SetArgs([]string{"compare", args[0], args[1]})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(errOut.String(), "different kubectl-topo versions"); got != warn {
+			t.Errorf("compare %v: warned = %v, want %v; stderr: %q", args, got, warn, errOut)
+		}
+	}
+}
+
+// custom resources come from the dynamic client: the Rollout shows, and its route's missing backend is a finding
+func TestCustomResourcesFromDynamicClient(t *testing.T) {
+	kube, dyn := testutil.Fakes(testutil.LoadObjects(t, "../../testdata/crds.yaml"))
+	streams, _, out, errOut := genericiooptions.NewTestIOStreams()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cmd := NewRoot(streams,
+		func(string) (kubernetes.Interface, error) { return kube, nil },
+		func(string) (dynamic.Interface, error) { return dyn, nil })
+	cmd.SetArgs([]string{"check"})
+	if err := cmd.Execute(); !errors.Is(err, ErrFindings) {
+		t.Fatalf("err = %v, want ErrFindings; stderr: %s", err, errOut)
+	}
+	want := "dangling-edge   store/store   HTTPRoute/store-web   routes to Service/store/legacy, which does not exist"
+	if !strings.Contains(out.String(), want) || errOut.Len() != 0 {
+		t.Errorf("out:\n%s\nwant a line %q and no stderr, got %q", out, want, errOut)
 	}
 }

@@ -12,7 +12,9 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 
 	"github.com/bmscomp/topo/internal/collect"
 	"github.com/bmscomp/topo/internal/config"
@@ -35,22 +37,35 @@ type root struct {
 	streams    genericiooptions.IOStreams
 	flags      *genericclioptions.ConfigFlags
 	newClient  func(context string) (kubernetes.Interface, error)
+	newDynamic func(context string) (dynamic.Interface, error) // nil: custom resources are not read
 	configPath string
 	output     string
 }
 
-// NewRoot builds the kubectl-topo command. newClient makes the clientset of a kube
-// context ("" is the current one); nil builds it from the kubeconfig flags.
-func NewRoot(streams genericiooptions.IOStreams, newClient func(context string) (kubernetes.Interface, error)) *cobra.Command {
-	o := &root{streams: streams, flags: genericclioptions.NewConfigFlags(false), newClient: newClient}
+// NewRoot builds the kubectl-topo command. newClient makes the clientset of a kube context
+// ("" is the current one) and newDynamic its dynamic client, for custom resources. A nil
+// newClient builds both from the kubeconfig flags, whatever newDynamic is; with a newClient,
+// a nil newDynamic reads no custom resources.
+func NewRoot(streams genericiooptions.IOStreams, newClient func(context string) (kubernetes.Interface, error), newDynamic func(context string) (dynamic.Interface, error)) *cobra.Command {
+	o := &root{streams: streams, flags: genericclioptions.NewConfigFlags(false), newClient: newClient, newDynamic: newDynamic}
 	if o.newClient == nil {
-		o.newClient = func(name string) (kubernetes.Interface, error) {
+		config := func(name string) (*rest.Config, error) {
 			*o.flags.Context = name // compare reads two contexts through the same flags
-			cfg, err := o.flags.ToRESTConfig()
+			return o.flags.ToRESTConfig()
+		}
+		o.newClient = func(name string) (kubernetes.Interface, error) {
+			cfg, err := config(name)
 			if err != nil {
 				return nil, err
 			}
 			return kubernetes.NewForConfig(cfg)
+		}
+		o.newDynamic = func(name string) (dynamic.Interface, error) {
+			cfg, err := config(name)
+			if err != nil {
+				return nil, err
+			}
+			return dynamic.NewForConfig(cfg)
 		}
 	}
 	cmd := &cobra.Command{
@@ -109,7 +124,13 @@ func (o *root) snapshot(ctx context.Context, cfg config.Config, name string) (mo
 	if err != nil {
 		return model.Snapshot{}, err
 	}
-	r, warnings, err := collect.Collect(ctx, cs, *o.flags.Namespace)
+	var dyn dynamic.Interface
+	if o.newDynamic != nil {
+		if dyn, err = o.newDynamic(name); err != nil {
+			return model.Snapshot{}, err
+		}
+	}
+	r, warnings, err := collect.Collect(ctx, cs, dyn, *o.flags.Namespace)
 	if err != nil {
 		return model.Snapshot{}, err
 	}

@@ -226,3 +226,39 @@ func TestBuildOperatorPodsSelectOnSharedLabelsOnly(t *testing.T) {
 		t.Errorf("Build changed the caller's pod labels: %v", r.Pods[0].Labels)
 	}
 }
+
+func TestBuildCustomResources(t *testing.T) {
+	s := Build(testutil.LoadResources(t, "../../testdata/crds.yaml"), config.Default())
+	if len(s.Apps) != 1 || s.Apps[0].Name != "store" {
+		t.Fatalf("apps = %+v, want one app store", s.Apps)
+	}
+	app := s.Apps[0]
+	var comps []string
+	for _, c := range app.Components {
+		comps = append(comps, c.Kind+"/"+c.Name+" "+string(c.Role)+" "+c.Exposure+" "+strings.Join(c.Images, ","))
+	}
+	want := []string{
+		"GRPCRoute/store-grpc   ",
+		"HTTPRoute/store-web   ",
+		"HorizontalPodAutoscaler/checkout   ",
+		// the default-container annotation makes checkout, not the envoy sidecar, the main image: entrypoint, not frontend
+		"Rollout/checkout entrypoint gateway ghcr.io/acme/checkout:1.4,docker.io/envoyproxy/envoy:v1.31",
+		"Service/checkout  gateway ",
+	}
+	if !slices.Equal(comps, want) {
+		t.Errorf("components =\n%q\nwant\n%q", comps, want)
+	}
+	wantEdges := []string{
+		"GRPCRoute/store/store-grpc→Service/store/checkout routes",
+		"HTTPRoute/store/store-web→Service/store/checkout routes",
+		"HTTPRoute/store/store-web→Service/store/legacy routes dangling",
+		"HorizontalPodAutoscaler/store/checkout→Rollout/store/checkout scales",
+		"Service/store/checkout→Rollout/store/checkout selects",
+	}
+	if got := edgeStrings(app.Edges); !slices.Equal(got, wantEdges) {
+		t.Errorf("edges =\n%q\nwant\n%q", got, wantEdges)
+	}
+	if r := app.Components[3].Replicas; r != 3 {
+		t.Errorf("Rollout replicas = %d, want 3", r)
+	}
+}

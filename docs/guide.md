@@ -161,7 +161,8 @@ A config file only needs the keys it changes, and a misspelled key is an error (
 ### rolePatterns
 
 The roles `database`, `cache`, `queue` and `frontend` come from regexes matched against the
-repository of the workload's first container image: registry and path, not the tag
+repository of the workload's main container image (the one the
+`kubectl.kubernetes.io/default-container` annotation names, else the first): registry and path, not the tag
 (`docker.io/library/postgres`, not `postgres:16`). Only those four keys are read; any other key is
 ignored. A role you set replaces that role's list and leaves the other three at their defaults.
 `frontend` applies only to exposed workloads.

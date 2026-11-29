@@ -108,6 +108,8 @@ its version and lists exactly these kinds, 500 items at a time:
 - Pods
 - Services and Ingresses
 - HorizontalPodAutoscalers and NetworkPolicies
+- where their CRDs are installed: Gateway API HTTPRoutes and GRPCRoutes, and Argo Rollouts. A
+  cluster without the CRD answers 404 and the kind is skipped without a warning
 
 Some of that is dropped straight away:
 
@@ -187,8 +189,8 @@ kinds of evidence:
 or that traffic flows: an Ingress pointing at a deleted Service keeps its `routes` edge. Two cases
 are checked, because topo lists their targets: a `routes` edge to a Service and a `scales` edge to
 a workload that the cluster does not have are marked `(target missing)` in tables and trees and
-`"dangling": true` in JSON and YAML (an HPA on an Argo Rollout is one, since topo does not read
-Rollouts). ConfigMaps, Secrets and PVCs are not listed, so a `mounts` edge to a missing one is not
+`"dangling": true` in JSON and YAML. A Gateway API route's backend in another namespace is not
+checked: with `-n` that namespace is not read. ConfigMaps, Secrets and PVCs are not listed, so a `mounts` edge to a missing one is not
 marked. `mounts` covers env references as well as volume mounts.
 
 **`allows` edges** say a NetworkPolicy lets one workload's pods reach another's. They say nothing
@@ -323,17 +325,20 @@ staging and explains each gap.
   contexts, labels, annotations and ConfigMap or Secret contents are outside the model, and ports
   are recorded but compared only with `compare.ports`. Two iso clusters can still behave differently; pair topo with a
   manifest diff when configuration matters.
-- It reads no custom resources. Gateway API routes, OpenShift Routes and service mesh resources
-  are invisible, and an operator's resource is seen only through the pods it owns. Exposure comes
-  only from Ingresses and from LoadBalancer and NodePort Services.
+- It reads few custom resources: Gateway API HTTPRoutes and GRPCRoutes (v1) and Argo Rollouts,
+  each only where its CRD is installed. OpenShift Routes, service mesh resources and Gateways
+  themselves are invisible, and an operator's resource is seen only through the pods it owns.
+  Exposure comes from Ingresses (`ingress`), Gateway API routes (`gateway`), and LoadBalancer and
+  NodePort Services.
 
 ## Known limits
 
 These are known and deliberate. Most are marked with a `shortcut:` comment in the code.
 
 - **Bare pods are skipped.** A pod with no controller is not a workload and does not appear.
-- **Argo Rollouts are invisible.** Their pods sit behind a ReplicaSet that a custom resource owns,
-  and are skipped with it. The Rollout's Services still appear, without `selects` edges.
+- **A Rollout using `workloadRef` has no template.** A Rollout that points at a Deployment's pod
+  template instead of holding its own shows no images and gets no `selects` edges; the
+  Deployment it references still shows on its own.
 - **Per-run pods show up.** Running pods of an Argo Workflow or a Tekton TaskRun count as
   operator-owned components, and come and go between snapshots. `compare.ignoreKinds` hides them
   from compare.
@@ -343,8 +348,8 @@ These are known and deliberate. Most are marked with a `shortcut:` comment in th
 - **Operator components are read from one pod.** That pod's admission-injected volumes (such as
   `kube-root-ca.crt`) and sidecars show up, the other pods' per-pod PVCs do not, and a Service
   selecting a per-pod label (`strimzi.io/pod-name`) gets no `selects` edge.
-- **The first container is the main one.** Roles come from the first container's image; the
-  `kubectl.kubernetes.io/default-container` annotation is not read.
+- **Gateway API v1 only.** Clusters still serving routes only as `v1beta1` (Gateway API before
+  1.0) show none.
 - **NetworkPolicy peers outside the workloads are not drawn.** `ipBlock` peers and rules with no
   peers give no `allows` edge. With `-n NS` only that namespace is read, so a `namespaceSelector`
   peer elsewhere gives none either. `policyTypes` is not read: rules apply as written.
