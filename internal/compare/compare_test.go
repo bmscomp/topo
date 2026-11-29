@@ -250,3 +250,25 @@ func TestDiffPortsOnlyWithOption(t *testing.T) {
 		t.Errorf("ports(%v) = %q, ports(%v) = %q, want equal", c.Ports, ports(c), d.Ports, ports(d))
 	}
 }
+
+func TestDiffAccept(t *testing.T) {
+	b := shop(t)
+	b.Deployments = slices.DeleteFunc(b.Deployments, func(d appsv1.Deployment) bool { return d.Name == "redis" })
+	o := config.CompareOptions{Accept: []config.Accept{
+		{Scope: "component", Path: "shop/shop/*/redis", Reason: "no cache in staging"},
+	}}
+	r := Diff(build(shop(t)), build(b), o)
+	want := Gap{Scope: "component", Path: "shop/shop/Deployment/redis", Kind: MissingInB, Reason: "no cache in staging"}
+	if !slices.Equal(r.Accepted, []Gap{want}) {
+		t.Errorf("accepted = %+v, want [%+v]", r.Accepted, want)
+	}
+	// the scope keeps the edge gap of the same component
+	if r.Iso || r.Summary["component"] != 0 || r.Summary["edge"] != 1 || hasGap(r, Gap{Scope: "component", Path: want.Path, Kind: MissingInB}) {
+		t.Errorf("iso = %v, summary = %v, gaps = %+v; want only the edge gap", r.Iso, r.Summary, r.Gaps)
+	}
+	// * stops at /, and an edge path has one after the arrow
+	o.Accept = append(o.Accept, config.Accept{Path: "shop/shop/Service/redis→*/*", Reason: "no cache in staging"})
+	if r := Diff(build(shop(t)), build(b), o); !r.Iso || len(r.Gaps) != 0 || len(r.Summary) != 0 || len(r.Accepted) != 2 {
+		t.Errorf("iso = %v, gaps = %+v, summary = %v, accepted = %d; want iso with 2 accepted", r.Iso, r.Gaps, r.Summary, len(r.Accepted))
+	}
+}

@@ -201,6 +201,13 @@ func report(w io.Writer, r compare.Report, format string) {
 	if r.Iso {
 		iso = "yes"
 	}
+	switch n := len(r.Accepted); n {
+	case 0:
+	case 1:
+		iso += " (1 gap accepted)"
+	default:
+		iso += fmt.Sprintf(" (%d gaps accepted)", n)
+	}
 	switch format {
 	case "table":
 		if len(r.Gaps) > 0 {

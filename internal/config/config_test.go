@@ -94,3 +94,19 @@ func TestLoadREADMEExample(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLoadAcceptNeedsGlobAndReason(t *testing.T) {
+	for body, want := range map[string]string{
+		"compare:\n  accept: [{path: \"shop/[\", reason: r}]\n": "not a glob",
+		"compare:\n  accept: [{reason: r}]\n":                   "not a glob",
+		"compare:\n  accept: [{path: \"shop/*\"}]\n":            "reason is required",
+	} {
+		if _, err := Load(writeFile(t, body)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want %q", body, err, want)
+		}
+	}
+	cfg, err := Load(writeFile(t, "compare:\n  accept: [{scope: component, path: \"shop/*/CronJob/*\", reason: prod only}]\n"))
+	if err != nil || len(cfg.Compare.Accept) != 1 || cfg.Compare.Accept[0].Reason != "prod only" {
+		t.Errorf("cfg.Compare.Accept = %+v, err = %v", cfg.Compare.Accept, err)
+	}
+}

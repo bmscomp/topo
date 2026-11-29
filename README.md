@@ -311,8 +311,9 @@ only the roles it names.
 | `compare.matchByName` | `false` | as `--match-by-name` |
 | `compare.ignoreKinds` | `[]` | component kinds (for example `HorizontalPodAutoscaler`) left out of compare, with their edges |
 | `compare.ports` | `false` | also compare each component's ports (container ports, Service ports), in any order; no flag |
+| `compare.accept` | `[]` | gaps that do not break iso, each `{scope, path, reason}`: `path` is a glob where `*` matches one `/`-separated segment, `scope` (optional) the gap's scope, `reason` required; matching gaps move to the report's `accepted` list |
 
-A full example, showing every key with its default value except `compare.ignoreKinds`:
+A full example, showing every key with its default value except `compare.ignoreKinds` and `compare.accept`:
 
 ```yaml
 groupBy:
@@ -339,6 +340,10 @@ compare:
   ports: false
   ignoreKinds:
     - HorizontalPodAutoscaler
+  accept:
+    - scope: component
+      path: shop/shop/CronJob/report
+      reason: the report job runs in prod only
 ```
 
 ## RBAC

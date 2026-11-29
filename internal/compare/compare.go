@@ -4,6 +4,7 @@ package compare
 import (
 	"cmp"
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,12 +29,15 @@ type Gap struct {
 	Kind  GapKind `json:"kind"`
 	A     string  `json:"a"`
 	B     string  `json:"b"`
+
+	Reason string `json:"reason,omitempty"` // set on an accepted gap: the reason of the CompareOptions.Accept it matched
 }
 
 type Report struct {
-	Iso     bool           `json:"iso"`
-	Gaps    []Gap          `json:"gaps"`
-	Summary map[string]int `json:"summary"` // Scope → gap count
+	Iso      bool           `json:"iso"`
+	Gaps     []Gap          `json:"gaps"`
+	Summary  map[string]int `json:"summary"`            // Scope → gap count
+	Accepted []Gap          `json:"accepted,omitempty"` // gaps matching CompareOptions.Accept: not in Gaps, Summary or iso
 }
 
 // Diff compares a and b. Cluster gaps are reported but only app-level gaps break iso.
@@ -50,6 +54,21 @@ func Diff(a, b model.Snapshot, o config.CompareOptions) Report {
 			r.diffApp(k, x, y, o)
 		}
 	}
+	r.Gaps = slices.DeleteFunc(r.Gaps, func(g Gap) bool {
+		i := slices.IndexFunc(o.Accept, func(a config.Accept) bool {
+			ok, _ := path.Match(a.Path, g.Path) // config.Load rejected bad globs
+			return ok && (a.Scope == "" || a.Scope == g.Scope)
+		})
+		if i < 0 {
+			return false
+		}
+		g.Reason = o.Accept[i].Reason
+		r.Accepted = append(r.Accepted, g)
+		if r.Summary[g.Scope]--; r.Summary[g.Scope] == 0 {
+			delete(r.Summary, g.Scope)
+		}
+		return true
+	})
 	r.Iso = len(r.Gaps) == r.Summary["cluster"]
 	return r
 }

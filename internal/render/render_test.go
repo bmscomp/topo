@@ -274,3 +274,15 @@ func TestDotParses(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderReportAcceptedCount(t *testing.T) {
+	for n, want := range map[int]string{1: "ISO: yes (1 gap accepted)\n", 2: "ISO: yes (2 gaps accepted)\n"} {
+		var buf bytes.Buffer
+		if err := Render(&buf, compare.Report{Iso: true, Accepted: make([]compare.Gap, n)}, "table"); err != nil {
+			t.Fatal(err)
+		}
+		if buf.String() != want {
+			t.Errorf("%d accepted: got %q, want %q", n, buf.String(), want)
+		}
+	}
+}

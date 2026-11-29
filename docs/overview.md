@@ -305,6 +305,9 @@ HPA and its `scales` edge are compared instead. DaemonSets, CronJobs and Jobs ha
 count, since a DaemonSet's follows the node count. Replicas are the count the spec asks for,
 except for operator-owned components, where they are the pod count when the snapshot was taken.
 
+A gap matching a `compare.accept` entry (a glob over its path, an optional scope and a required
+reason) moves from `gaps` to `accepted` and does not break iso, whatever its scope.
+
 Ports, the namespace list, the context name, each node's name, role, OS, kubelet version and
 Ready state, the namespaces of components and edges, and warnings are not compared, nor is
 anything outside the model.

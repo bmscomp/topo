@@ -147,6 +147,10 @@ The port rule (`service-port-closed`) was added with Phase 1.
 with a reason. Today the only escape hatches are `ignoreKinds`, `ignoreTags`, `ignoreReplicas`,
 which are too coarse for "staging has no HPA, on purpose".
 
+**Status: done** as `compare.accept` only: `--config` already picks the file, so no `--accept`.
+Matching gaps move to the report's `accepted` list and are counted after `ISO:`; an entry that
+matches nothing is not warned about.
+
 ### Parked
 
 Cut in review: each waits for a user asking, with what to try meanwhile.
@@ -181,4 +185,4 @@ Cut in review: each waits for a user asking, with what to try meanwhile.
 
 ## 5. Suggested order
 
-Phase 0 (done) → Phase 3 `check` → Phase 1 (then the port rule) → Phase 2 → Phase 4.
+Phase 0 → Phase 3 `check` → Phase 1 (then the port rule) → Phase 2 → Phase 4: all done; what is left is parked.

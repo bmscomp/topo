@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	slashpath "path" // gap paths use /; filepath.Match splits on \ on Windows
 	"path/filepath"
 	"regexp"
 
@@ -29,6 +30,15 @@ type CompareOptions struct {
 	MatchByName    bool     `json:"matchByName"`
 	IgnoreKinds    []string `json:"ignoreKinds"`
 	Ports          bool     `json:"ports"` // compare component ports; off by default, so iso results stay as before
+	Accept         []Accept `json:"accept"`
+}
+
+// Accept is a gap that does not break iso: Path is a path.Match glob over the gap path, Scope
+// (empty: any) its scope, and Reason why the difference is intended.
+type Accept struct {
+	Scope  string `json:"scope"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
 }
 
 // Default returns a fresh copy of the built-in configuration.
@@ -82,6 +92,14 @@ func Load(path string) (Config, error) {
 			if _, err := regexp.Compile(p); err != nil {
 				return Config{}, fmt.Errorf("config %s: rolePatterns.%s: %w", path, role, err)
 			}
+		}
+	}
+	for i, a := range cfg.Compare.Accept {
+		if _, err := slashpath.Match(a.Path, ""); err != nil || a.Path == "" {
+			return Config{}, fmt.Errorf("config %s: compare.accept[%d]: path %q is not a glob", path, i, a.Path)
+		}
+		if a.Reason == "" {
+			return Config{}, fmt.Errorf("config %s: compare.accept[%d]: a reason is required", path, i)
 		}
 	}
 	return cfg, nil

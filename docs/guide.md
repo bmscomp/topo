@@ -274,6 +274,7 @@ replicas of a workload an HPA scales are never compared. Relax only what differs
 | staging runs fewer replicas | `--ignore-replicas` |
 | one namespace per environment (`shop-prod`, `shop-staging`) | `--match-by-name` |
 | a kind exists only in some environments, such as HPAs only in prod | `compare.ignoreKinds` in the config |
+| one known difference, such as a CronJob that runs in prod only | `compare.accept` in the config |
 | you only care about, or may only read, one namespace | `-n NS` |
 
 Example 5 runs `-n shop` and `--ignore-tags --ignore-replicas` on the same pair. `-n` also cuts
@@ -303,6 +304,24 @@ compare:
   ignoreKinds:
     - HorizontalPodAutoscaler
 ```
+
+`compare.accept` is narrower: it lets named gaps through, each with the reason it is intended. A
+`path` is a gap path as compare prints it, where `*` matches one `/`-separated segment, so an
+edge path needs one `*` on each side of the arrow's target:
+
+```yaml
+compare:
+  accept:
+    - scope: component # optional: without it, any scope
+      path: shop/shop/CronJob/report
+      reason: the report job runs in prod only
+    - path: shop/shop/CronJob/report→*/*
+      reason: and so do its edges
+```
+
+An accepted gap does not break iso. It leaves the table, counted on the last line
+(`ISO: yes (2 gaps accepted)`), and moves to the `accepted` list in `-o json`, with its reason.
+An entry that matches no gap is not reported, so drop it once the difference is gone.
 
 Put the options you always want in the config's `compare` section. A flag given on the command line
 overrides it ([reference](../README.md#compare)).
