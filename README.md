@@ -41,14 +41,19 @@ Contents: [Documentation](#documentation) · [Install](#install) · [Quick start
 
 ## Install
 
-With [krew](https://krew.sigs.k8s.io/), from the manifest of the latest release:
+With [krew](https://krew.sigs.k8s.io/), from the krew index:
+
+```sh
+kubectl krew install topo
+kubectl krew upgrade topo # later, for a new release
+```
+
+The index takes a new release once a pull request there is merged. To install the latest release before
+then, use its manifest:
 
 ```sh
 kubectl krew install --manifest-url=https://raw.githubusercontent.com/bmscomp/topo/main/.krew.yaml
 ```
-
-`kubectl krew install topo` will work once the plugin is in the krew index
-([kubernetes-sigs/krew-index#6763](https://github.com/kubernetes-sigs/krew-index/pull/6763)).
 
 From source (Go 1.27.4+), put the `kubectl-topo` binary anywhere on your `PATH`:
 
