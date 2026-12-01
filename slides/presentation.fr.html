@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kubectl topo · construit avec une IA (10 min)</title>
+<style>
+  :root {
+    --ink: #17202b;
+    --muted: #5b6875;
+    --line: #d9dee4;
+    --paper: #fbfaf7;
+    --accent: #326ce5; /* Kubernetes blue */
+    --code-bg: #eef1f5;
+    --term: #151a21;
+    --term-ink: #e6e9ed;
+    --term-dim: #8a96a3;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #2a2f36; overflow: hidden; }
+  body { font-family: var(--sans); color: var(--ink); }
+
+  /* each slide is 1280×720, scaled to fit the stage */
+  .stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  body.notes .stage { bottom: 34vh; }
+  .slide {
+    width: 1280px; height: 720px; padding: 60px 80px 52px;
+    background: var(--paper); position: absolute;
+    display: none; flex-direction: column; transform-origin: center;
+  }
+  .slide.on { display: flex; }
+  .slide > aside { display: none; }
+
+  .kicker { font: 600 15px var(--mono); color: var(--accent); letter-spacing: .02em; }
+  h1 { font-size: 56px; line-height: 1.08; margin-top: 14px; letter-spacing: -.015em; }
+  h2 { font-size: 38px; line-height: 1.15; margin-top: 10px; letter-spacing: -.01em; }
+  p.lede { font-size: 22px; line-height: 1.45; color: var(--muted); margin-top: 18px; max-width: 940px; }
+  code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); padding: 1px 6px; border-radius: 4px; }
+
+  .foot {
+    margin-top: auto; display: flex; justify-content: space-between;
+    font: 13px var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px;
+  }
+
+  .term {
+    background: var(--term); color: var(--term-ink); border-radius: 8px;
+    font: 13.5px/1.55 var(--mono); padding: 16px 20px; white-space: pre; overflow: hidden;
+  }
+  .term .p { color: #7fa6f5; }
+  .term .d { color: var(--term-dim); }
+  .term .h { color: #f0c674; }
+  .term .bad { color: #f28b82; }
+
+  .split { display: grid; grid-template-columns: 1.55fr 1fr; gap: 40px; margin-top: 26px; align-items: start; }
+  .notes-col h3 { font: 600 14px var(--mono); color: var(--accent); margin-bottom: 12px; }
+  .notes-col ul { list-style: none; padding: 0; }
+  .notes-col li { font-size: 18px; line-height: 1.45; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .notes-col li:last-child { border-bottom: 0; }
+  .notes-col li span { display: block; font-size: 15px; color: var(--muted); }
+
+  .stack > .term { margin-top: 24px; font-size: 15px; }
+  .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; margin-top: 26px; }
+  .row b { display: block; font-size: 18px; margin-bottom: 6px; }
+  .row span { font-size: 15.5px; line-height: 1.45; color: var(--muted); }
+
+  /* 1 */
+  .cmds { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 36px; border-top: 1px solid var(--line); }
+  .cmd { padding: 20px 22px 0 0; }
+  .cmd + .cmd { padding-left: 22px; border-left: 1px solid var(--line); }
+  .cmd b { display: block; font: 600 19px var(--mono); }
+  .cmd span { display: block; margin-top: 8px; font-size: 16px; line-height: 1.45; color: var(--muted); }
+  .install { margin-top: 32px; font-size: 17px; }
+
+  /* 4 */
+  .safe { margin-top: 22px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; border-top: 1px solid var(--line); padding-top: 18px; }
+  .safe b { display: block; font-size: 17px; margin-bottom: 4px; }
+  .safe span { font-size: 15px; line-height: 1.45; color: var(--muted); }
+
+  /* 5: demo */
+  .demo { display: grid; gap: 14px; margin-top: 30px; }
+  .demo .step { display: grid; grid-template-columns: 34px 330px 1fr; gap: 0 14px; align-items: center; }
+  .demo .step > div:last-child { display: contents; }
+  .demo .n { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 15px/30px var(--sans); text-align: center; }
+  .demo b { font-size: 19px; }
+  .demo .term { font-size: 15px; padding: 10px 16px; }
+  .clock { font: 600 15px var(--mono); color: var(--muted); }
+
+  /* 6 */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 24px; border-top: 1px solid var(--line); }
+  .stat { padding: 16px 20px 0 0; }
+  .stat + .stat { padding-left: 20px; border-left: 1px solid var(--line); }
+  .stat b { display: block; font-size: 36px; font-weight: 700; letter-spacing: -.02em; }
+  .stat span { font-size: 15px; color: var(--muted); line-height: 1.4; }
+  .loop { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: 26px; }
+  .loop > div { border: 1px solid var(--line); border-radius: 6px; padding: 14px 14px 16px; background: #fff; }
+  .loop .k { font: 600 13px var(--mono); color: var(--accent); }
+  .loop h3 { font-size: 19px; margin: 6px 0 8px; }
+  .loop p { font-size: 14.5px; line-height: 1.45; color: var(--muted); }
+  .loop .say { margin-top: 10px; font: 13px/1.4 var(--mono); color: var(--ink); background: var(--code-bg); border-radius: 4px; padding: 6px 8px; }
+
+  /* 7 */
+  .cols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 56px; margin-top: 30px; }
+  .cols h3 { font: 600 16px var(--mono); color: var(--accent); margin-bottom: 14px; }
+  ol.try { padding-left: 0; list-style: none; counter-reset: t; }
+  ol.try li { counter-increment: t; position: relative; padding: 0 0 18px 44px; font-size: 19px; line-height: 1.45; }
+  ol.try li::before { content: counter(t); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 14px/26px var(--sans); text-align: center; }
+  ul.rules { padding-left: 0; list-style: none; }
+  ul.rules li { font-size: 20px; line-height: 1.45; padding: 0 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  ul.rules li:last-child { border-bottom: 0; }
+  ul.rules li span { display: block; font-size: 16px; color: var(--muted); }
+
+  /* speaker notes: press N */
+  #notes {
+    display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 34vh;
+    background: #12161b; color: #dde2e8; border-top: 1px solid #3a414b;
+    padding: 16px 28px 20px; overflow-y: auto; font: 17px/1.55 var(--sans);
+  }
+  body.notes #notes { display: block; }
+  #notes header { display: flex; gap: 24px; font: 600 14px var(--mono); color: #8fb0f7; margin-bottom: 10px; }
+  #notes header .time { margin-left: auto; color: #f0c674; }
+  #notes p { margin-bottom: 10px; max-width: 1100px; }
+  #notes code { background: #232a33; color: #e6e9ed; }
+  #notes em { color: #f0c674; font-style: normal; }
+  #hint { position: fixed; top: 10px; right: 14px; font: 12px var(--mono); color: #dde2e8; background: #12161b; padding: 4px 8px; border-radius: 4px; }
+  body.notes #hint { display: none; }
+
+  @media print {
+    html, body { background: none; overflow: visible; }
+    .stage { position: static; display: block; }
+    .slide { display: flex !important; position: relative; transform: none !important; page-break-after: always; }
+    #notes, #hint { display: none !important; }
+  }
+  @page { size: 1280px 720px; margin: 0; }
+</style>
+</head>
+<body>
+<div class="stage">
+
+<!-- 1 · 0:00–0:45 -->
+<section class="slide on" data-time="0:00 – 0:45">
+  <div class="kicker">plugin kubectl · dans l'index krew</div>
+  <h1>kubectl topo</h1>
+  <p class="lede">
+    L'architecture de ce qui tourne sur votre cluster : quelles applications il y a, de quoi elles
+    sont faites, comment leurs parties communiquent, et si deux clusters font vraiment tourner la
+    même chose. En lecture seule, à partir des specs, en une commande.
+  </p>
+  <div class="cmds">
+    <div class="cmd"><b>apps · app</b><span>Composants, rôles, interactions et pattern d'architecture de chaque application.</span></div>
+    <div class="cmd"><b>compare A B</b><span>Toutes les différences entre deux clusters ou snapshots. Code de sortie 1 en cas d'écart.</span></div>
+    <div class="cmd"><b>check</b><span>Références cassées, Services morts, ports fermés, images <code>:latest</code>.</span></div>
+    <div class="cmd"><b>snapshot</b><span>Le modèle en JSON, pour comparer plus tard ou l'archiver avec une release.</span></div>
+  </div>
+  <div class="term install"><span class="p">$</span> kubectl krew install topo</div>
+  <div class="foot"><span>github.com/bmscomp/topo · v0.4.0</span><span>1 / 7</span></div>
+  <aside>
+    <p>Bonjour à tous. En dix minutes : ce qu'est <em>kubectl topo</em>, une démo en direct de trois minutes, et comment il a été construit avec un agent de code IA en trois jours.</p>
+    <p>Le problème : on vous donne accès à un cluster que vous ne connaissez pas. <code>kubectl get all</code> vous sort une liste plate d'objets. Ce que vous voulez vraiment savoir, c'est : quelles sont les applications, de quoi elles sont faites, comment elles se parlent. topo répond à ça à partir des specs.</p>
+    <p>Quatre commandes : <code>apps</code> et <code>app</code> pour voir, <code>compare</code> pour comparer deux clusters, <code>check</code> pour trouver ce qui est cassé, <code>snapshot</code> pour garder la photo. Il est dans l'index officiel de krew, donc une seule commande l'installe.</p>
+  </aside>
+</section>
+
+<!-- 2 · 0:45–1:45 -->
+<section class="slide" data-time="0:45 – 1:45">
+  <div class="kicker">Voir une application</div>
+  <h2>Composants, rôles et comment ils se parlent</h2>
+  <div class="split">
+    <div class="term"><span class="p">$</span> kubectl topo app shop -n shop
+<span class="h">APP:</span>       shop/shop
+<span class="h">PATTERN:</span>   event-driven
+
+<span class="d">KIND          NAME       ROLE       REPLICAS   EXPOSURE</span>
+Deployment    api        backend    2          -
+Deployment    frontend   frontend   2          ingress
+Deployment    redis      cache      1          -
+Deployment    worker     worker     3          -
+StatefulSet   postgres   database   1          -
+StatefulSet   rabbitmq   queue      1          -
+Service       payments   external   -          -
+<span class="d">…                                    18 components</span>
+
+<span class="d">FROM                         →   TO                 TYPE</span>
+Ingress/web                  →   Service/frontend   routes
+Service/api                  →   Deployment/api     selects
+Deployment/api               →   Service/postgres   calls (inferred)
+Deployment/worker            →   Service/rabbitmq   calls (inferred)
+HorizontalPodAutoscaler/api  →   Deployment/api     scales</div>
+    <div class="notes-col">
+      <h3>Comment il y arrive</h3>
+      <ul>
+        <li>Les applications par les labels<span><code>part-of</code>, release Helm, <code>instance</code>, <code>name</code>, <code>app</code> ; sinon le namespace.</span></li>
+        <li>Les rôles par les images et l'exposition<span>postgres est une base de données, nginx derrière un Ingress un frontend, un pod qu'aucun Service ne sélectionne un worker.</span></li>
+        <li>Les interactions par les specs<span>les <code>calls</code> sont déduits des noms de Services dans l'env et les args, et le disent.</span></li>
+        <li>Six formats de sortie<span>table, arbre, JSON, YAML, Mermaid, Graphviz.</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>kubectl topo apps · app NOM</span><span>2 / 7</span></div>
+  <aside>
+    <p>Voici une application, <em>shop</em> : un exemple avec un frontend, une API, un worker, Postgres, Redis et RabbitMQ.</p>
+    <p>topo regroupe les workloads en applications avec les labels habituels : <code>part-of</code>, la release Helm, etc. Chaque composant reçoit un rôle : Postgres est une base de données grâce à son image, nginx derrière un Ingress est le frontend, et un Deployment qu'aucun Service ne sélectionne est un worker.</p>
+    <p>Ensuite les interactions. <em>routes</em>, <em>selects</em>, <em>mounts</em> et <em>scales</em> sont lus directement dans les specs. <em>calls</em> est une déduction à partir de variables d'environnement comme <code>DB_HOST=postgres</code>, et topo l'indique «&nbsp;inferred&nbsp;». Il ne fait pas semblant.</p>
+    <p>À partir des rôles et des interactions, il nomme le pattern : une file de messages plus un worker, donc <em>event-driven</em>. Les mêmes données sortent en Mermaid ou Graphviz si vous voulez un schéma pour votre doc.</p>
+  </aside>
+</section>
+
+<!-- 3 · 1:45–2:45 -->
+<section class="slide stack" data-time="1:45 – 2:45">
+  <div class="kicker">Comparer deux clusters</div>
+  <h2>La staging est-elle vraiment identique à la prod ?</h2>
+  <div class="term"><span class="p">$</span> kubectl topo compare prod staging -n shop -o tree
+<span class="bad">ISO: no</span>
+├── component
+│   ├── shop/shop/ConfigMap/feature-flags missing_in_a
+│   └── shop/shop/CronJob/report missing_in_b
+├── image
+│   └── shop/shop/Deployment/api changed: ghcr.io/acme/api:2.1 → ghcr.io/acme/api:2.2
+├── replicas
+│   └── shop/shop/Deployment/worker changed: 3 → 1
+└── edge
+    └── shop/shop/Deployment/api→ConfigMap/feature-flags mounts missing_in_a</div>
+  <div class="row">
+    <div><b>Contextes ou snapshots</b><span>Chaque côté est un contexte kube ou un fichier <code>snapshot</code> pris à la dernière release.</span></div>
+    <div><b>Assouplir exprès</b><span><code>--ignore-tags</code>, <code>--ignore-replicas</code>, et <code>--match-by-name</code> pour un namespace par environnement.</span></div>
+    <div><b>Accepter les écarts connus</b><span><code>compare.accept</code> laisse passer un écart nommé, avec sa raison écrite.</span></div>
+    <div><b>Fait pour la CI</b><span>Sortie 0 si iso, 1 en cas d'écart, 2 en cas d'erreur : bloquez un déploiement dessus.</span></div>
+  </div>
+  <div class="foot"><span>kubectl topo compare A B</span><span>3 / 7</span></div>
+  <aside>
+    <p>La question que toute équipe se pose avant une release : la staging est-elle vraiment identique à la prod ?</p>
+    <p><code>compare</code> prend deux côtés, chacun un contexte kube ou un fichier snapshot, et liste toutes les différences. Ici : une ConfigMap présente seulement en staging, une CronJob seulement en prod, un nouveau tag d'image, moins de workers, et la nouvelle interaction qui vient avec la ConfigMap.</p>
+    <p>«&nbsp;Iso&nbsp;» veut dire que les applications correspondent. Certaines différences sont voulues, comme moins de replicas en staging. On peut les assouplir avec des options, ou accepter un écart précis dans la config <em>avec une raison écrite</em> : l'exception est documentée, pas cachée.</p>
+    <p>Le code de sortie est 1 en cas d'écart, donc ça s'intègre directement en CI pour bloquer un déploiement.</p>
+  </aside>
+</section>
+
+<!-- 4 · 2:45–3:30 -->
+<section class="slide stack" data-time="2:45 – 3:30">
+  <div class="kicker">Vérifier un cluster</div>
+  <h2>Trouver ce qui est cassé, sans risque</h2>
+  <div class="term"><span class="p">$</span> kubectl topo check -n store
+<span class="d">RULE            APP           OBJECT                DETAIL</span>
+dangling-edge   store/store   HTTPRoute/store-web   routes to Service/store/legacy, which does not exist
+<span class="d">[exit 1]</span></div>
+  <div class="row">
+    <div><b><code>dangling-edge</code></b><span>Un Ingress, une route ou un HPA qui pointe vers quelque chose qui n'existe plus.</span></div>
+    <div><b><code>service-port-closed</code></b><span>Un Service vise un port qu'aucun conteneur sélectionné ne déclare.</span></div>
+    <div><b><code>service-selects-nothing</code></b><span>Un Service dont le sélecteur ne correspond à aucun workload.</span></div>
+    <div><b><code>image-latest</code></b><span>Une image en <code>:latest</code>, ou sans tag du tout.</span></div>
+  </div>
+  <div class="safe">
+    <div><b>Lecture seule</b><span>Il ne fait que lister. Il ne lit jamais les Secrets : seulement leurs noms, depuis les templates de pod.</span></div>
+    <div><b>Au-delà du standard</b><span>Routes Gateway API et Argo Rollouts quand leurs CRD sont là ; ignorés sans bruit sinon.</span></div>
+    <div><b>Honnête</b><span>Les specs, pas le trafic : les appels déduits le disent, et une permission manquante est un avertissement.</span></div>
+  </div>
+  <div class="foot"><span>kubectl topo check [A] : un contexte ou un snapshot</span><span>4 / 7</span></div>
+  <aside>
+    <p><code>check</code> examine un cluster et signale de vrais défauts, pas des opinions. Quatre règles : un Ingress, une route ou un autoscaler qui pointe vers quelque chose qui n'existe plus ; un Service qui envoie du trafic vers un port qu'aucun conteneur ne déclare ; un Service qui ne sélectionne rien ; et les images <code>:latest</code>.</p>
+    <p>Ici, une route Gateway API envoie encore du trafic vers un Service que quelqu'un a supprimé.</p>
+    <p>Et on peut le lancer partout sans risque : il ne fait que lister, ne lit jamais le contenu d'un Secret, et si votre RBAC cache un type de ressource, vous avez un avertissement, pas un plantage.</p>
+    <p><em>Transition :</em> assez de slides, je vous montre.</p>
+  </aside>
+</section>
+
+<!-- 5 · 3:30–6:30 -->
+<section class="slide" data-time="3:30 – 6:30 · démo">
+  <div class="kicker">Démo en direct · 3 minutes</div>
+  <h2>D'un cluster neuf à une CI au rouge</h2>
+  <div class="demo">
+    <div class="step"><div class="n">1</div><div><b>Qu'est-ce qui tourne ici ?</b><div class="term"><span class="p">$</span> kubectl topo apps</div></div></div>
+    <div class="step"><div class="n">2</div><div><b>Ouvrir une application</b><div class="term"><span class="p">$</span> kubectl topo app shop -n shop</div></div></div>
+    <div class="step"><div class="n">3</div><div><b>Un écart : nouveau tag, moins de workers</b><div class="term"><span class="p">$</span> kubectl -n shop set image deploy/api api=ghcr.io/acme/api:2.2
+<span class="p">$</span> kubectl -n shop scale deploy/worker --replicas=1</div></div></div>
+    <div class="step"><div class="n">4</div><div><b>Comparer avec le snapshot</b><div class="term"><span class="p">$</span> kubectl topo compare before.json kind-demo -o tree
+<span class="p">$</span> echo $?   <span class="d"># 1</span></div></div></div>
+    <div class="step"><div class="n">5</div><div><b>Casser une référence</b><div class="term"><span class="p">$</span> kubectl -n shop delete service frontend</div></div></div>
+    <div class="step"><div class="n">6</div><div><b>check le trouve</b><div class="term"><span class="p">$</span> kubectl topo check</div></div></div>
+  </div>
+  <div class="foot"><span>Préparé : un cluster kind avec testdata/shop.yaml, et before.json</span><span>5 / 7</span></div>
+  <aside>
+    <p><em>Avant la présentation</em> (dans le dépôt) : <code>kind create cluster --name demo</code>, puis <code>kubectl apply -f testdata/shop.yaml</code>, attendre les pods, puis <code>kubectl topo snapshot &gt; before.json</code>. Agrandir la police du terminal. Lancer <code>kubectl topo check</code> une fois : il doit dire «&nbsp;No findings.&nbsp;»</p>
+    <p><em>1 · apps (20 s).</em> «&nbsp;Un cluster neuf avec notre boutique d'exemple. topo trouve deux applications : shop, et le provisionneur de stockage de kind, nommé d'après son namespace parce qu'il n'a pas de label d'application.&nbsp;»</p>
+    <p><em>2 · app (40 s).</em> «&nbsp;Voici shop : dix-huit composants, les rôles, et les interactions en bas. Event-driven, à cause de RabbitMQ et du worker.&nbsp;»</p>
+    <p><em>3 · écart (20 s).</em> «&nbsp;Maintenant quelqu'un livre un nouveau tag de l'API et réduit le worker. Exactement ce qui se passe entre deux releases.&nbsp;»</p>
+    <p><em>4 · compare (40 s).</em> «&nbsp;J'ai pris un snapshot avant. Je le compare au cluster en direct : deux écarts, l'image et les replicas, et le code de sortie 1. En CI, ça bloque le déploiement.&nbsp;»</p>
+    <p><em>5–6 · check (40 s).</em> «&nbsp;Maintenant quelqu'un supprime le Service frontend. Rien ne casse encore, l'Ingress pointe juste dans le vide. <code>check</code> : dangling-edge, Ingress/web route vers un Service qui n'existe pas. Code de sortie 1.&nbsp;»</p>
+    <p><em>Si la démo plante :</em> revenir aux slides 2 à 4, elles montrent les mêmes commandes avec de vraies sorties. Ne pas déboguer en direct.</p>
+    <p><em>Après la présentation :</em> <code>kind delete cluster --name demo</code>.</p>
+  </aside>
+</section>
+
+<!-- 6 · 6:30–8:30 -->
+<section class="slide" data-time="6:30 – 8:30">
+  <div class="kicker">Comment il a été construit</div>
+  <h2>Un développeur, un agent de code IA, trois jours</h2>
+  <div class="stats">
+    <div class="stat"><b>3 jours</b><span>d'un dépôt vide<br>à l'index krew</span></div>
+    <div class="stat"><b>70</b><span>commits,<br>presque tous une petite étape</span></div>
+    <div class="stat"><b>6</b><span>releases,<br>de v0.1.0 à v0.4.0</span></div>
+    <div class="stat"><b>123</b><span>fonctions de test : la moitié<br>des 5 700 lignes de Go</span></div>
+  </div>
+  <div class="loop">
+    <div><div class="k">01</div><h3>Revue et plan</h3><p>L'IA lit le code et écrit la feuille de route dans un fichier du dépôt.</p><div class="say">"Make a review and write a plan"</div></div>
+    <div><div class="k">02</div><h3>Réduire le périmètre</h3><p>Elle défend la version minimale et liste ce qu'elle laisserait de côté.</p><div class="say">"Yes, trim it"</div></div>
+    <div><div class="k">03</div><h3>Construire une phase</h3><p>Un cœur pur testé sur des fixtures YAML et des fichiers golden.</p><div class="say">"Yes, start Phase 0"</div></div>
+    <div><div class="k">04</div><h3>Vérifier pour de vrai</h3><p>Puis un cluster kind jetable qu'elle crée et supprime.</p><div class="say">make integration</div></div>
+    <div><div class="k">05</div><h3>Commit sur une branche</h3><p>Vous relisez, fusionnez, poussez. Puis : «&nbsp;next&nbsp;».</p><div class="say">"Commit on a branch"</div></div>
+  </div>
+  <div class="foot"><span>L'IA écrit ; vous décidez, fusionnez, poussez et publiez</span><span>6 / 7</span></div>
+  <aside>
+    <p>Maintenant la partie que je trouve la plus intéressante : topo a été construit en trois jours, par un développeur qui travaille avec un agent de code IA. Soixante-dix commits, six releases, et la moitié du code Go, ce sont des tests.</p>
+    <p>La boucle est simple, et c'est la même à chaque fois. <em>Un</em> : demander une revue et un plan, écrit dans un fichier Markdown du dépôt, pas dans le chat, pour que chaque session reparte de la même page. <em>Deux</em> : avant chaque phase, l'IA défend la version la plus petite et liste ce qu'elle laisserait de côté. C'est moi qui choisis. C'est là qu'est l'essentiel de la valeur : les fonctionnalités qui n'ont jamais été construites.</p>
+    <p><em>Trois</em> : construire une phase, avec ses tests. Le cœur est fait de fonctions pures sur des fixtures YAML, avec des fichiers golden, donc chaque changement de sortie apparaît ligne par ligne. <em>Quatre</em> : vérifier sur un vrai cluster kind jetable, comme je viens de le faire dans la démo. <em>Cinq</em> : commit sur une branche. Je relis, je fusionne, je pousse. Puis je tape «&nbsp;next&nbsp;».</p>
+    <p>Le partage du travail compte : l'IA lit, planifie, écrit le code, les tests et la doc. Moi, je décide du périmètre, et tout ce qui sort de ma machine (push, tag, release, la pull request krew) ne se fait que sur mon accord.</p>
+    <p><em>Note :</em> les prompts sur la slide sont ceux réellement utilisés, en anglais.</p>
+  </aside>
+</section>
+
+<!-- 7 · 8:30–10:00 -->
+<section class="slide" data-time="8:30 – 10:00 · questions">
+  <div class="kicker">À vous</div>
+  <h2>Essayez-le sur votre propre idée</h2>
+  <div class="cols">
+    <div>
+      <h3>Cinq prompts pour démarrer</h3>
+      <ol class="try">
+        <li><code>«&nbsp;Fais une revue du dépôt et écris un plan dans un fichier&nbsp;»</code></li>
+        <li><code>«&nbsp;Conteste tout ce que le besoin ne justifie pas&nbsp;»</code></li>
+        <li><code>«&nbsp;Commence la phase 1, avec des tests&nbsp;»</code></li>
+        <li><code>«&nbsp;Prouve-le sur un vrai cluster, puis supprime&#8209;le&nbsp;»</code></li>
+        <li><code>«&nbsp;Commit sur une branche&nbsp;»</code>, puis <code>«&nbsp;next&nbsp;»</code></li>
+      </ol>
+    </div>
+    <div>
+      <h3>Ce qui a fait que ça marche</h3>
+      <ul class="rules">
+        <li>Le plan vit dans le dépôt<span>Chaque session repart du même fichier, pas de la mémoire.</span></li>
+        <li>Les tests sont le contrat<span>Les fichiers golden montrent ce qui a changé dans la sortie, ligne par ligne.</span></li>
+        <li>Des étapes petites et relisibles<span>Une phase, une branche, un commit que vous pouvez lire.</span></li>
+        <li>Les actions publiques restent les vôtres<span>Push, tag, publication et PR publiques seulement sur votre accord.</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>kubectl krew install topo · github.com/bmscomp/topo</span><span>7 / 7</span></div>
+  <aside>
+    <p>Si vous voulez essayer avec votre IA préférée, voici les cinq prompts qui ont fait l'essentiel du travail. Commencer par un plan dans un fichier. Lui demander de contester. Construire une phase à la fois avec des tests. Prouver sur un vrai cluster. Commit sur une branche, et dire «&nbsp;next&nbsp;».</p>
+    <p>Quatre règles ont fait que ça marche : le plan vit dans le dépôt ; les tests sont le contrat ; les étapes sont assez petites pour être relues ; et tout ce qui est public reste votre décision.</p>
+    <p>topo est à une commande : <code>kubectl krew install topo</code>. Merci, je prends vos questions. <em>(Il reste environ 90 secondes.)</em></p>
+  </aside>
+</section>
+
+</div>
+
+<div id="notes"><header><span class="slide-no"></span><span class="target"></span><span class="time">0:00</span></header><div class="body"></div></div>
+<div id="hint">N : notes · ← →</div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const notes = document.getElementById('notes');
+  let i = 0, start = null;
+  const fit = () => {
+    const h = document.body.classList.contains('notes') ? innerHeight * 0.66 : innerHeight;
+    const k = Math.min(innerWidth / 1280, h / 720) * 0.96;
+    slides.forEach(s => s.style.transform = `scale(${k})`);
+  };
+  const show = n => {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('on', k === i));
+    notes.querySelector('.slide-no').textContent = `Diapo ${i + 1} / ${slides.length}`;
+    notes.querySelector('.target').textContent = slides[i].dataset.time;
+    notes.querySelector('.body').innerHTML = slides[i].querySelector('aside')?.innerHTML ?? '';
+  };
+  // le chronomètre démarre au premier changement de diapo et s'affiche dans les notes
+  setInterval(() => {
+    if (!start) return;
+    const s = Math.floor((Date.now() - start) / 1000);
+    notes.querySelector('.time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }, 500);
+  const go = n => { start ??= Date.now(); show(n); };
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) go(i + 1);
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) go(i - 1);
+    if (e.key === 'n' || e.key === 'N') { document.body.classList.toggle('notes'); fit(); }
+  });
+  addEventListener('click', e => { if (!notes.contains(e.target)) go(e.clientX > innerWidth / 2 ? i + 1 : i - 1); });
+  addEventListener('resize', fit);
+  show(0); fit();
+</script>
+</body>
+</html>
